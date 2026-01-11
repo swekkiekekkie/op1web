@@ -1,0 +1,854 @@
+import { create } from "zustand";
+import type {
+  ArpRate,
+  ArpSettings,
+  ClockMode,
+  MidiChannel,
+  MusicalSettings,
+  TransportState,
+} from "../types/music";
+import type { DetectedChord } from "../music/chords";
+
+export interface MidiPortSelection {
+  outputId: string | null;
+  inputClockId: string | null;
+  inputNoteId: string | null;
+}
+
+export type OutputMode = "midi" | "audio" | "both";
+
+export interface AudioOutputSettings {
+  enabled: boolean;
+  masterGain: number;
+  waveform: OscillatorType;
+  attack: number;
+  release: number;
+}
+
+export interface OutputSettings {
+  mode: OutputMode;
+  audio: AudioOutputSettings;
+}
+
+type StoreEffects = {
+  requestMidiAccess: () => Promise<void>;
+  panic: () => void;
+  nudgeTransportClock: (steps: number) => void;
+};
+
+let effects: StoreEffects = {
+  requestMidiAccess: async () => {
+    throw new Error("MIDI effects not bound yet");
+  },
+  panic: () => {
+    // no-op until bound
+  },
+  nudgeTransportClock: () => {
+    // no-op until bound
+  },
+};
+
+export function bindStoreEffects(next: Partial<StoreEffects>) {
+  effects = { ...effects, ...next };
+}
+
+export interface AppState {
+  midi: MidiPortSelection;
+  output: OutputSettings;
+  transport: TransportState;
+  musical: MusicalSettings;
+  arp: ArpSettings;
+  arpSource: ArpSource;
+  notePool: number[];
+  input: InputSettings;
+  hexKeyboard: HexKeyboardSettings;
+  noteDisplay: NoteDisplaySettings;
+  detectedChord: DetectedChord;
+  progression: ChordProgressionState;
+  pattern: ArpPatternState;
+  pipeline: PipelineConfig;
+  patternTimeline: PatternTimelineState;
+  polyrhythm: PolyrhythmSettings;
+  theory: TheorySettings;
+
+  // derived
+  stepTicks: number;
+
+  // actions
+  requestMidiAccess(): Promise<void>;
+  setOutputId(id: string | null): void;
+  setInputClockId(id: string | null): void;
+  setInputNoteId(id: string | null): void;
+  setOutputMode(mode: OutputMode): void;
+  setAudioEnabled(enabled: boolean): void;
+  setAudioMasterGain(gain: number): void;
+  setAudioWaveform(waveform: OscillatorType): void;
+  setAudioEnvelope(attack: number, release: number): void;
+  setRunning(running: boolean): void;
+  setBpm(bpm: number): void;
+  /** Engine-only: update tempo estimate without treating it as a user-set value. */
+  setEstimatedBpm(bpm: number): void;
+  setClockMode(mode: ClockMode): void;
+  setChannel(channel: MidiChannel): void;
+  setArpMode(mode: ArpSettings["mode"]): void;
+  setArpRate(rate: ArpRate): void;
+  setGate(gate: number): void;
+  setSwing(swing: number): void;
+  setArpSource(source: ArpSource): void;
+  setNotePool(notes: number[]): void;
+  setInputHoldMode(mode: HexHoldMode): void;
+  setInputPlayThrough(enabled: boolean): void;
+  setInputSuppressPlayThroughWhenRunning(enabled: boolean): void;
+  setHexEnabled(enabled: boolean): void;
+  setHexRowStep(semitones: number): void;
+  setHexRootNote(note: number): void;
+  setHexVelocity(velocity: number): void;
+  setHexGap(gap: number): void;
+  setHexSize(size: number): void;
+  setHexTileX(extra: number): void;
+  setHexTileY(extra: number): void;
+  setHexSyncToArp(sync: boolean): void;
+  setPianoEnabled(enabled: boolean): void;
+  setGuitarEnabled(enabled: boolean): void;
+  setNoteDisplayRange(lowestNote: number, highestNote: number): void;
+  setDetectedChord(chord: DetectedChord): void;
+  addChordToProgression(chord: DetectedChord): void;
+  moveProgressionItem(fromIdx: number, toIdx: number): void;
+  removeProgressionItem(id: string): void;
+  setProgressionLoop(enabled: boolean, startIndex: number, endIndex: number): void;
+  setProgressionItemLengthSteps(id: string, lengthSteps: number): void;
+  setProgressionEnabled(enabled: boolean): void;
+  setVoiceLeading(enabled: boolean): void;
+  setVoiceLeadingCenterNote(note: number): void;
+  setPatternSteps(steps: ArpPatternStep[]): void;
+  /** Back-compat alias for sequence steps. */
+  setPattern(steps: ArpPatternStep[]): void;
+  setPatternMode(mode: PatternMode): void;
+  setPatternGridSize(rows: number, cols: number): void;
+  setPatternGridCell(row: number, col: number, value: boolean): void;
+  setPatternRandom(next: Partial<RandomPatternSettings>): void;
+  setPatternEuclid(next: Partial<EuclidPatternSettings>): void;
+  setPipeline(next: Partial<PipelineConfig>): void;
+  setPipelineChordSource(id: ChordSourceId): void;
+  setPipelinePatternSource(id: PatternSourceId): void;
+  setPipelineNoteMapper(id: NoteMapperId): void;
+  setPipelinePostFx(ids: PostFxId[]): void;
+  setMarkovConfig(next: Partial<MarkovPatternSettings>): void;
+  setPatternTimeline(next: Partial<PatternTimelineState>): void;
+  addPatternTimelineBlock(block: PatternTimelineBlock): void;
+  movePatternTimelineBlock(fromIdx: number, toIdx: number): void;
+  removePatternTimelineBlock(id: string): void;
+  setPatternTimelineEnabled(enabled: boolean): void;
+  setPatternTimelineLoop(enabled: boolean, startIndex: number, endIndex: number): void;
+  setPolyrhythm(enabled: boolean): void;
+  setPatternCycleSteps(steps: number): void;
+  setTheoryKeyRootPc(pc: number): void;
+  setTheoryScaleMode(mode: ScaleMode): void;
+  setTheoryKeyEnabled(enabled: boolean): void;
+  setQuantize(enabled: boolean): void;
+  setQuantizeMode(mode: QuantizeMode): void;
+  panic(): void;
+  nudgeTransportClock(steps: number): void;
+}
+
+export function rateToStepTicks(rate: ArpRate, ppq: 96): number {
+  // quarter note = 96 ticks
+  switch (rate) {
+    case "1/8":
+      return ppq / 2; // 48
+    case "1/8T":
+      return ppq / 3; // 32
+    case "1/32":
+      return ppq / 8; // 12
+    case "1/16":
+    default:
+      return ppq / 4; // 24
+  }
+}
+
+const defaultTransport: TransportState = {
+  running: false,
+  tick: 0,
+  bpm: 120,
+  clockMode: "internal",
+  ppq: 96,
+};
+
+export type HexHoldMode = "off" | "toggle" | "chord";
+
+export type ArpSource = "classic" | "pattern";
+
+export type ChordSourceId = "liveChord" | "progressionChord";
+export type PatternSourceId =
+  | "currentPattern"
+  | "sequence"
+  | "grid"
+  | "random"
+  | "euclid"
+  | "markov"
+  | "patternTimeline";
+export type NoteMapperId = "chordDegreesWrap";
+export type PostFxId = "quantize";
+
+export interface ChordProgressionItem {
+  id: string;
+  chord: DetectedChord;
+  lengthSteps: number;
+}
+
+export interface ChordProgressionState {
+  enabled: boolean;
+  items: ChordProgressionItem[];
+  loop: { enabled: boolean; startIndex: number; endIndex: number };
+  playhead: { chordIndex: number };
+  voiceLeading: VoiceLeadingSettings;
+}
+
+export interface VoiceLeadingSettings {
+  enabled: boolean;
+  /** Target register center (MIDI) used as a soft reference. */
+  centerNote: number;
+}
+
+export interface ArpPatternStep {
+  degree: number;
+  octave: number;
+  gateMul?: number;
+  rest?: boolean;
+  tie?: boolean;
+}
+
+export type PatternMode = "sequence" | "grid" | "random" | "euclid";
+
+export interface GridPattern {
+  rows: number;
+  cols: number;
+  /** row-major, length rows*cols */
+  cells: boolean[];
+}
+
+export interface RandomPatternSettings {
+  /** Probability 0..1 that a step produces any notes. */
+  density: number;
+  /** Max simultaneous notes when a step triggers. */
+  maxNotes: number;
+}
+
+export interface EuclidPatternSettings {
+  /** Total steps in pattern. */
+  steps: number;
+  /** Number of hits distributed across steps. */
+  pulses: number;
+  /** Rotation (shifts pattern). */
+  rotate: number;
+  /** Degree for each hit (base). */
+  degree: number;
+  /** Octave for each hit (base). */
+  octave: number;
+  /** If >1, play multiple chord degrees per hit (0..n-1). */
+  stabNotes: number;
+}
+
+export interface MarkovPatternSettings {
+  /** Number of steps in the Markov cycle (independent from chord progression). */
+  steps: number;
+  /** Start degree (0..). Will wrap modulo chord length. */
+  startDegree: number;
+  /** Per-step octave (base). */
+  octave: number;
+  /** How many chord degrees to trigger per step (stack). */
+  stabNotes: number;
+  /** Transition matrix (rows sum ~1). If empty, defaults to stay-in-place. */
+  matrix: number[][];
+  /** Optional seed for deterministic evolution. */
+  seed: number;
+}
+
+export interface ArpPatternState {
+  mode: PatternMode;
+  steps: ArpPatternStep[];
+  grid: GridPattern;
+  random: RandomPatternSettings;
+  euclid: EuclidPatternSettings;
+}
+
+export interface PipelineConfig {
+  chordSourceId: ChordSourceId;
+  patternSourceId: PatternSourceId;
+  noteMapperId: NoteMapperId;
+  postFxIds: PostFxId[];
+  markov: MarkovPatternSettings;
+}
+
+export interface PatternTimelineBlock {
+  id: string;
+  type: PatternSourceId;
+  lengthSteps: number;
+  /** Used for type=currentPattern/sequence/grid/random/euclid. */
+  pattern: ArpPatternState;
+  /** Used for type=markov. */
+  markov?: MarkovPatternSettings;
+}
+
+export interface PatternTimelineState {
+  enabled: boolean;
+  items: PatternTimelineBlock[];
+  loop: { enabled: boolean; startIndex: number; endIndex: number };
+  playhead: { blockIndex: number };
+}
+
+export interface PolyrhythmSettings {
+  enabled: boolean;
+  /** Pattern step index is modded by this value when enabled. */
+  patternCycleSteps: number;
+}
+
+export type ScaleMode = "major" | "minor";
+
+export type QuantizeMode = "nearest" | "down" | "up";
+
+export interface QuantizeSettings {
+  enabled: boolean;
+  mode: QuantizeMode;
+}
+
+export interface TheorySettings {
+  /** 0..11 pitch class of tonic. */
+  keyRootPc: number;
+  scaleMode: ScaleMode;
+  keyEnabled: boolean;
+  quantize: QuantizeSettings;
+}
+
+export interface HexKeyboardSettings {
+  enabled: boolean;
+  /** Semitones per NW-up step (row-to-row). */
+  rowStep: number;
+  /** MIDI note number for bottom-left key 'z'. */
+  rootNote: number;
+  velocity: number; // 0-127
+  /** Hex radius in pixels (center to vertex). */
+  size: number;
+  /** Visual gap between hexes in pixels. */
+  gap: number;
+  /** Extra columns to render on each side (visual tiling beyond physical keys). */
+  tileX: number;
+  /** Extra rows to render above/below (visual tiling beyond physical keys). */
+  tileY: number;
+  /** If true, keep `notePool` synced to the current active notes (best with CHORD mode). */
+  syncToArp: boolean;
+}
+
+export interface InputSettings {
+  holdMode: HexHoldMode;
+  /** If true, emit live noteOn/noteOff directly to the selected MIDI output. */
+  playThrough: boolean;
+  /** If true, suppress play-through while the arp transport is running (avoids retrigger conflicts). */
+  suppressPlayThroughWhenRunning: boolean;
+}
+
+export interface NoteDisplaySettings {
+  pianoEnabled: boolean;
+  guitarEnabled: boolean;
+  /** Lowest MIDI note to display (piano/guitar). */
+  lowestNote: number;
+  /** Highest MIDI note to display (piano/guitar). */
+  highestNote: number;
+}
+
+const defaultInput: InputSettings = {
+  holdMode: "off",
+  playThrough: true,
+  suppressPlayThroughWhenRunning: true,
+};
+
+const defaultHexKeyboard: HexKeyboardSettings = {
+  enabled: true,
+  rowStep: 3,
+  rootNote: 72, // C5
+  velocity: 100,
+  size: 30,
+  gap: 2,
+  tileX: 0,
+  tileY: 0,
+  syncToArp: true,
+};
+
+const defaultDetectedChord: DetectedChord = {
+  notes: [],
+  pitchClasses: [],
+  rootPc: null,
+  quality: "unknown",
+  inversion: 0,
+  name: "(no chord)",
+  confidence: 0,
+  intervalsFromRoot: [],
+};
+
+const defaultProgression: ChordProgressionState = {
+  enabled: false,
+  items: [],
+  loop: { enabled: true, startIndex: 0, endIndex: 0 },
+  playhead: { chordIndex: 0 },
+  voiceLeading: { enabled: false, centerNote: 60 },
+};
+
+const defaultPattern: ArpPatternState = {
+  mode: "sequence",
+  steps: [
+    { degree: 0, octave: 0 },
+    { degree: 1, octave: 0 },
+    { degree: 2, octave: 0 },
+    { degree: 1, octave: 0 },
+  ],
+  grid: { rows: 12, cols: 16, cells: Array.from({ length: 12 * 16 }, () => false) },
+  random: { density: 0.5, maxNotes: 1 },
+  euclid: { steps: 16, pulses: 5, rotate: 0, degree: 0, octave: 0, stabNotes: 1 },
+};
+
+const defaultPipeline: PipelineConfig = {
+  chordSourceId: "progressionChord",
+  // Preserve existing behavior by default: use the currently selected pattern.mode.
+  patternSourceId: "currentPattern",
+  noteMapperId: "chordDegreesWrap",
+  postFxIds: ["quantize"],
+  markov: {
+    steps: 16,
+    startDegree: 0,
+    octave: 0,
+    stabNotes: 1,
+    matrix: [],
+    seed: 1,
+  },
+};
+
+const defaultPatternTimeline: PatternTimelineState = {
+  enabled: false,
+  items: [],
+  loop: { enabled: true, startIndex: 0, endIndex: 0 },
+  playhead: { blockIndex: 0 },
+};
+
+const defaultPolyrhythm: PolyrhythmSettings = {
+  enabled: false,
+  patternCycleSteps: 16,
+};
+
+const defaultTheory: TheorySettings = {
+  keyRootPc: 0, // C
+  scaleMode: "major",
+  keyEnabled: true,
+  quantize: { enabled: false, mode: "nearest" },
+};
+
+const defaultNoteDisplay: NoteDisplaySettings = {
+  pianoEnabled: true,
+  guitarEnabled: true,
+  lowestNote: 36, // C2
+  highestNote: 96, // C7
+};
+
+export const useStore = create<AppState>((set) => ({
+  midi: { outputId: null, inputClockId: null, inputNoteId: null },
+  output: {
+    mode: "midi",
+    audio: { enabled: false, masterGain: 0.2, waveform: "sawtooth", attack: 0.005, release: 0.12 },
+  },
+  transport: defaultTransport,
+  musical: { channel: 1 },
+  arp: { mode: "up", rate: "1/16", gate: 0.7, swing: 0 },
+  arpSource: "classic",
+  notePool: [60, 64, 67], // C major triad
+  input: defaultInput,
+  hexKeyboard: defaultHexKeyboard,
+  noteDisplay: defaultNoteDisplay,
+  detectedChord: defaultDetectedChord,
+  progression: defaultProgression,
+  pattern: defaultPattern,
+  pipeline: defaultPipeline,
+  patternTimeline: defaultPatternTimeline,
+  polyrhythm: defaultPolyrhythm,
+  theory: defaultTheory,
+
+  stepTicks: rateToStepTicks("1/16", 96),
+
+  requestMidiAccess: async () => effects.requestMidiAccess(),
+  setOutputId: (id) => set((s) => ({ midi: { ...s.midi, outputId: id } })),
+  setInputClockId: (id) => set((s) => ({ midi: { ...s.midi, inputClockId: id } })),
+  setInputNoteId: (id) => set((s) => ({ midi: { ...s.midi, inputNoteId: id } })),
+  setOutputMode: (mode) => set((s) => ({ output: { ...s.output, mode } })),
+  setAudioEnabled: (enabled) =>
+    set((s) => ({ output: { ...s.output, audio: { ...s.output.audio, enabled } } })),
+  setAudioMasterGain: (masterGain) =>
+    set((s) => ({
+      output: { ...s.output, audio: { ...s.output.audio, masterGain: clampRange(masterGain, 0, 1) } },
+    })),
+  setAudioWaveform: (waveform) =>
+    set((s) => ({ output: { ...s.output, audio: { ...s.output.audio, waveform } } })),
+  setAudioEnvelope: (attack, release) =>
+    set((s) => ({
+      output: {
+        ...s.output,
+        audio: {
+          ...s.output.audio,
+          attack: clampRange(attack, 0.001, 2),
+          release: clampRange(release, 0.01, 5),
+        },
+      },
+    })),
+  setRunning: (running) =>
+    set((s) => ({ transport: { ...s.transport, running } })),
+  setBpm: (bpm) =>
+    set((s) => {
+      if (s.transport.clockMode !== "internal") return s;
+      return { transport: { ...s.transport, bpm: Math.max(10, bpm) } };
+    }),
+  setEstimatedBpm: (bpm) =>
+    set((s) => ({ transport: { ...s.transport, bpm: Math.max(10, bpm) } })),
+  setClockMode: (mode) =>
+    set((s) => ({
+      transport: { ...s.transport, clockMode: mode, running: false },
+    })),
+  setChannel: (channel) =>
+    set((s) => ({ musical: { ...s.musical, channel } })),
+  setArpMode: (mode) => set((s) => ({ arp: { ...s.arp, mode } })),
+  setArpRate: (rate) =>
+    set((s) => ({
+      arp: { ...s.arp, rate },
+      stepTicks: rateToStepTicks(rate, s.transport.ppq),
+    })),
+  setGate: (gate) =>
+    set((s) => ({ arp: { ...s.arp, gate: clamp01(gate) } })),
+  setSwing: (swing) =>
+    set((s) => ({ arp: { ...s.arp, swing: clampRange(swing, 0, 0.5) } })),
+  setArpSource: (arpSource) => set(() => ({ arpSource })),
+  setNotePool: (notes) =>
+    set(() => ({
+      notePool: notes
+        .map((n) => Math.max(0, Math.min(127, Math.floor(n))))
+        .filter((n, i, arr) => arr.indexOf(n) === i),
+    })),
+  setInputHoldMode: (holdMode) =>
+    set((s) => ({ input: { ...s.input, holdMode } })),
+  setInputPlayThrough: (playThrough) =>
+    set((s) => ({ input: { ...s.input, playThrough } })),
+  setInputSuppressPlayThroughWhenRunning: (suppressPlayThroughWhenRunning) =>
+    set((s) => ({ input: { ...s.input, suppressPlayThroughWhenRunning } })),
+  setHexEnabled: (enabled) =>
+    set((s) => ({ hexKeyboard: { ...s.hexKeyboard, enabled } })),
+  setHexRowStep: (rowStep) =>
+    set((s) => ({
+      hexKeyboard: {
+        ...s.hexKeyboard,
+        rowStep: Math.max(-24, Math.min(24, Math.floor(rowStep))),
+      },
+    })),
+  setHexRootNote: (rootNote) =>
+    set((s) => ({
+      hexKeyboard: { ...s.hexKeyboard, rootNote: Math.max(0, Math.min(127, Math.floor(rootNote))) },
+    })),
+  setHexVelocity: (velocity) =>
+    set((s) => ({
+      hexKeyboard: {
+        ...s.hexKeyboard,
+        velocity: Math.max(0, Math.min(127, Math.floor(velocity))),
+      },
+    })),
+  setHexGap: (gap) =>
+    set((s) => ({
+      hexKeyboard: {
+        ...s.hexKeyboard,
+        gap: Math.max(0, Math.min(24, Math.floor(gap))),
+      },
+    })),
+  setHexSize: (size) =>
+    set((s) => ({
+      hexKeyboard: {
+        ...s.hexKeyboard,
+        size: Math.max(12, Math.min(90, Math.floor(size))),
+      },
+    })),
+  setHexTileX: (tileX) =>
+    set((s) => ({
+      hexKeyboard: {
+        ...s.hexKeyboard,
+        tileX: Math.max(0, Math.min(24, Math.floor(tileX))),
+      },
+    })),
+  setHexTileY: (tileY) =>
+    set((s) => ({
+      hexKeyboard: {
+        ...s.hexKeyboard,
+        tileY: Math.max(0, Math.min(24, Math.floor(tileY))),
+      },
+    })),
+  setHexSyncToArp: (syncToArp) =>
+    set((s) => ({ hexKeyboard: { ...s.hexKeyboard, syncToArp } })),
+  setPianoEnabled: (enabled) =>
+    set((s) => ({ noteDisplay: { ...s.noteDisplay, pianoEnabled: enabled } })),
+  setGuitarEnabled: (enabled) =>
+    set((s) => ({ noteDisplay: { ...s.noteDisplay, guitarEnabled: enabled } })),
+  setNoteDisplayRange: (lowestNote, highestNote) =>
+    set((s) => ({
+      noteDisplay: {
+        ...s.noteDisplay,
+        lowestNote: Math.max(0, Math.min(127, Math.floor(lowestNote))),
+        highestNote: Math.max(0, Math.min(127, Math.floor(highestNote))),
+      },
+    })),
+  setDetectedChord: (detectedChord) => set(() => ({ detectedChord })),
+  addChordToProgression: (chord) =>
+    set((s) => {
+      const id = `ch_${Date.now().toString(36)}_${Math.random().toString(16).slice(2)}`;
+      const nextItems = [...s.progression.items, { id, chord, lengthSteps: 16 }];
+      return {
+        progression: {
+          ...s.progression,
+          enabled: true,
+          items: nextItems,
+          loop: { ...s.progression.loop, enabled: true, startIndex: 0, endIndex: Math.max(0, nextItems.length - 1) },
+        },
+      };
+    }),
+  moveProgressionItem: (fromIdx, toIdx) =>
+    set((s) => {
+      const items = [...s.progression.items];
+      if (fromIdx < 0 || fromIdx >= items.length) return s;
+      const clampedTo = Math.max(0, Math.min(items.length - 1, Math.floor(toIdx)));
+      const [moved] = items.splice(fromIdx, 1);
+      items.splice(clampedTo, 0, moved);
+      return { progression: { ...s.progression, items } };
+    }),
+  removeProgressionItem: (id) =>
+    set((s) => {
+      const items = s.progression.items.filter((x) => x.id !== id);
+      const endIndex = Math.max(0, items.length - 1);
+      return {
+        progression: {
+          ...s.progression,
+          items,
+          loop: { ...s.progression.loop, startIndex: 0, endIndex },
+          enabled: items.length > 0 ? s.progression.enabled : false,
+        },
+      };
+    }),
+  setProgressionLoop: (enabled, startIndex, endIndex) =>
+    set((s) => ({
+      progression: {
+        ...s.progression,
+        loop: {
+          enabled,
+          startIndex: Math.max(0, Math.floor(startIndex)),
+          endIndex: Math.max(0, Math.floor(endIndex)),
+        },
+      },
+    })),
+  setProgressionItemLengthSteps: (id, lengthSteps) =>
+    set((s) => ({
+      progression: {
+        ...s.progression,
+        items: s.progression.items.map((it) =>
+          it.id === id ? { ...it, lengthSteps: Math.max(1, Math.floor(lengthSteps)) } : it,
+        ),
+      },
+    })),
+  setProgressionEnabled: (enabled) =>
+    set((s) => ({ progression: { ...s.progression, enabled } })),
+  setVoiceLeading: (enabled) =>
+    set((s) => ({
+      progression: { ...s.progression, voiceLeading: { ...s.progression.voiceLeading, enabled } },
+    })),
+  setVoiceLeadingCenterNote: (centerNote) =>
+    set((s) => ({
+      progression: {
+        ...s.progression,
+        voiceLeading: {
+          ...s.progression.voiceLeading,
+          centerNote: Math.max(0, Math.min(127, Math.floor(centerNote))),
+        },
+      },
+    })),
+  setPatternSteps: (steps) =>
+    set(() => ({
+      pattern: {
+        ...useStore.getState().pattern,
+        steps: steps.map((st) => ({
+          degree: Math.floor(st.degree),
+          octave: Math.floor(st.octave),
+          gateMul: typeof st.gateMul === "number" ? st.gateMul : undefined,
+          rest: st.rest ? true : undefined,
+          tie: st.tie ? true : undefined,
+        })),
+      },
+    })),
+  setPattern: (steps) => useStore.getState().setPatternSteps(steps),
+  setPatternMode: (mode) =>
+    set((s) => ({ pattern: { ...s.pattern, mode } })),
+  setPatternGridSize: (rows, cols) =>
+    set((s) => {
+      const r = Math.max(1, Math.min(48, Math.floor(rows)));
+      const c = Math.max(1, Math.min(64, Math.floor(cols)));
+      const nextCells = Array.from({ length: r * c }, () => false);
+      const prev = s.pattern.grid;
+      const minR = Math.min(prev.rows, r);
+      const minC = Math.min(prev.cols, c);
+      for (let y = 0; y < minR; y++) {
+        for (let x = 0; x < minC; x++) {
+          nextCells[y * c + x] = prev.cells[y * prev.cols + x] ?? false;
+        }
+      }
+      return { pattern: { ...s.pattern, grid: { rows: r, cols: c, cells: nextCells } } };
+    }),
+  setPatternGridCell: (row, col, value) =>
+    set((s) => {
+      const g = s.pattern.grid;
+      const r = Math.floor(row);
+      const c = Math.floor(col);
+      if (r < 0 || r >= g.rows || c < 0 || c >= g.cols) return s;
+      const idx = r * g.cols + c;
+      const cells = g.cells.slice();
+      cells[idx] = !!value;
+      return { pattern: { ...s.pattern, grid: { ...g, cells } } };
+    }),
+  setPatternRandom: (next) =>
+    set((s) => ({
+      pattern: {
+        ...s.pattern,
+        random: {
+          density:
+            typeof next.density === "number"
+              ? Math.max(0, Math.min(1, next.density))
+              : s.pattern.random.density,
+          maxNotes:
+            typeof next.maxNotes === "number"
+              ? Math.max(1, Math.min(16, Math.floor(next.maxNotes)))
+              : s.pattern.random.maxNotes,
+        },
+      },
+    })),
+  setPatternEuclid: (next) =>
+    set((s) => ({
+      pattern: {
+        ...s.pattern,
+        euclid: {
+          steps:
+            typeof next.steps === "number"
+              ? Math.max(1, Math.min(128, Math.floor(next.steps)))
+              : s.pattern.euclid.steps,
+          pulses:
+            typeof next.pulses === "number"
+              ? Math.max(0, Math.min(128, Math.floor(next.pulses)))
+              : s.pattern.euclid.pulses,
+          rotate:
+            typeof next.rotate === "number"
+              ? Math.max(-256, Math.min(256, Math.floor(next.rotate)))
+              : s.pattern.euclid.rotate,
+          degree:
+            typeof next.degree === "number" ? Math.floor(next.degree) : s.pattern.euclid.degree,
+          octave:
+            typeof next.octave === "number" ? Math.floor(next.octave) : s.pattern.euclid.octave,
+          stabNotes:
+            typeof next.stabNotes === "number"
+              ? Math.max(1, Math.min(16, Math.floor(next.stabNotes)))
+              : s.pattern.euclid.stabNotes,
+        },
+      },
+    })),
+  setPipeline: (next) =>
+    set((s) => ({ pipeline: { ...s.pipeline, ...next } })),
+  setPipelineChordSource: (chordSourceId) =>
+    set((s) => ({ pipeline: { ...s.pipeline, chordSourceId } })),
+  setPipelinePatternSource: (patternSourceId) =>
+    set((s) => ({ pipeline: { ...s.pipeline, patternSourceId } })),
+  setPipelineNoteMapper: (noteMapperId) =>
+    set((s) => ({ pipeline: { ...s.pipeline, noteMapperId } })),
+  setPipelinePostFx: (postFxIds) =>
+    set((s) => ({ pipeline: { ...s.pipeline, postFxIds } })),
+  setMarkovConfig: (next) =>
+    set((s) => ({ pipeline: { ...s.pipeline, markov: { ...s.pipeline.markov, ...next } } })),
+  setPatternTimeline: (next) =>
+    set((s) => ({ patternTimeline: { ...s.patternTimeline, ...next } })),
+  addPatternTimelineBlock: (block) =>
+    set((s) => {
+      const items = [...s.patternTimeline.items, block];
+      return {
+        patternTimeline: {
+          ...s.patternTimeline,
+          enabled: true,
+          items,
+          loop: { ...s.patternTimeline.loop, enabled: true, startIndex: 0, endIndex: Math.max(0, items.length - 1) },
+        },
+      };
+    }),
+  movePatternTimelineBlock: (fromIdx, toIdx) =>
+    set((s) => {
+      const items = [...s.patternTimeline.items];
+      if (fromIdx < 0 || fromIdx >= items.length) return s;
+      const clampedTo = Math.max(0, Math.min(items.length - 1, Math.floor(toIdx)));
+      const [moved] = items.splice(fromIdx, 1);
+      items.splice(clampedTo, 0, moved);
+      return { patternTimeline: { ...s.patternTimeline, items } };
+    }),
+  removePatternTimelineBlock: (id) =>
+    set((s) => {
+      const items = s.patternTimeline.items.filter((x) => x.id !== id);
+      const endIndex = Math.max(0, items.length - 1);
+      return {
+        patternTimeline: {
+          ...s.patternTimeline,
+          items,
+          loop: { ...s.patternTimeline.loop, startIndex: 0, endIndex },
+          enabled: items.length > 0 ? s.patternTimeline.enabled : false,
+        },
+      };
+    }),
+  setPatternTimelineEnabled: (enabled) =>
+    set((s) => ({ patternTimeline: { ...s.patternTimeline, enabled } })),
+  setPatternTimelineLoop: (enabled, startIndex, endIndex) =>
+    set((s) => ({
+      patternTimeline: {
+        ...s.patternTimeline,
+        loop: {
+          enabled,
+          startIndex: Math.max(0, Math.floor(startIndex)),
+          endIndex: Math.max(0, Math.floor(endIndex)),
+        },
+      },
+    })),
+  setPolyrhythm: (enabled) =>
+    set((s) => ({ polyrhythm: { ...s.polyrhythm, enabled } })),
+  setPatternCycleSteps: (patternCycleSteps) =>
+    set((s) => ({ polyrhythm: { ...s.polyrhythm, patternCycleSteps: Math.max(1, Math.min(1024, Math.floor(patternCycleSteps))) } })),
+  setTheoryKeyRootPc: (pc) =>
+    set((s) => ({
+      theory: {
+        ...s.theory,
+        keyRootPc: Math.max(0, Math.min(11, Math.floor(pc))),
+      },
+    })),
+  setTheoryScaleMode: (scaleMode) =>
+    set((s) => ({
+      theory: { ...s.theory, scaleMode },
+    })),
+  setTheoryKeyEnabled: (keyEnabled) =>
+    set((s) => ({ theory: { ...s.theory, keyEnabled } })),
+  setQuantize: (enabled) =>
+    set((s) => ({
+      theory: { ...s.theory, quantize: { ...s.theory.quantize, enabled } },
+    })),
+  setQuantizeMode: (mode) =>
+    set((s) => ({
+      theory: { ...s.theory, quantize: { ...s.theory.quantize, mode } },
+    })),
+  nudgeTransportClock: (steps) => effects.nudgeTransportClock(steps),
+  panic: () => effects.panic(),
+}));
+
+function clamp01(n: number): number {
+  return clampRange(n, 0, 1);
+}
+
+function clampRange(n: number, min: number, max: number): number {
+  if (Number.isNaN(n)) return min;
+  return Math.max(min, Math.min(max, n));
+}
