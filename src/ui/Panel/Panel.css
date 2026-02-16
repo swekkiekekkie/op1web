@@ -1,0 +1,135 @@
+/* Panel - Layout & Positioning */
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex-shrink: 0;
+  text-align: left;
+  --panel-radius: 12px;
+  --panel-cap-h: 18px;
+}
+
+.panel-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  isolation: isolate;
+  padding: 12px;
+  margin: -1px -1px 0 -1px;
+}
+
+.panel-content {
+  padding: 12px;
+  flex: 1;
+  min-height: 0;
+  overflow: visible;
+  padding-bottom: calc(12px + var(--panel-cap-h));
+}
+
+.panel-bottomCap {
+  position: sticky;
+  bottom: 0;
+  z-index: 9;
+  height: var(--panel-cap-h);
+  margin: 0 -1px -1px -1px;
+  pointer-events: none;
+  isolation: isolate;
+}
+
+.panel-header {
+  border-radius: var(--panel-radius);
+}
+
+.panel-bottomCap {
+  border-radius: 0 0 var(--panel-radius) var(--panel-radius);
+}
+
+.panel h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.panel-header__row {
+  margin-bottom: 0;
+}
+
+.panel-header__title {
+  margin: 0;
+  flex: 1;
+}
+
+.panel-header__toggle {
+  padding: 4px 8px;
+  font-size: 12px;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* Panel - Appearance */
+.panel {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.panel-header {
+  background: transparent;
+}
+
+.panel-header::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 50%;
+  background: var(--app-bg, #242424);
+  z-index: -2;
+}
+
+.panel-header::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  z-index: -1;
+}
+
+.panel-bottomCap {
+  background: transparent;
+}
+
+.panel-bottomCap::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 50%;
+  background: rgba(255, 255, 255, 0.04);
+  z-index: -2;
+}
+
+.panel-bottomCap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    to top,
+    rgba(255, 255, 255, 0.10) 0%,
+    rgba(255, 255, 255, 0.06) 45%,
+    rgba(255, 255, 255, 0.04) 70%,
+    rgba(255, 255, 255, 0.00) 100%
+  );
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-top: 0;
+  z-index: -1;
+}

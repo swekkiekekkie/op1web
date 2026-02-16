@@ -1,0 +1,55 @@
+/* Guitar - Layout & Positioning */
+.guitar-stage {
+  overflow-x: auto;
+  padding: 6px 2px;
+}
+
+.guitar-stage--custom {
+  overflow-x: auto;
+  padding: 8px 2px;
+}
+
+.guitar-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.guitar-section__input-narrow {
+  width: 60px;
+}
+
+.guitar-section__hint-spacing {
+  margin-left: 8px;
+}
+
+/* Guitar - Appearance */
+.guitar-fret {
+  stroke: rgba(255, 255, 255, 0.2);
+  stroke-width: 1;
+}
+
+.guitar-string {
+  stroke: rgba(255, 255, 255, 0.3);
+}
+
+.guitar-note-marker {
+  fill: rgba(100, 108, 255, 0.3);
+  stroke: rgba(100, 108, 255, 0.9);
+  stroke-width: 2;
+}
+
+.guitar-note-marker.active {
+  fill: rgba(100, 108, 255, 0.5);
+  stroke: rgba(100, 108, 255, 1);
+}
+
+.guitar-text {
+  pointer-events: none;
+  fill: rgba(255, 255, 255, 0.9);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.guitar-fret-area {
+  cursor: pointer;
+}

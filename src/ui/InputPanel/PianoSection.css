@@ -1,0 +1,56 @@
+/* Piano - Layout & Positioning */
+.piano-stage {
+  overflow-x: auto;
+  padding: 6px 2px;
+}
+
+.piano-stage--custom {
+  padding: 8px 2px;
+}
+
+.piano-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.piano-section__input-narrow {
+  width: 60px;
+}
+
+.piano-section__hint-spacing {
+  margin-left: 8px;
+}
+
+/* Piano - Appearance */
+.piano-key {
+  stroke: rgba(255, 255, 255, 0.16);
+  stroke-width: 1;
+  cursor: pointer;
+}
+
+.piano-key.white {
+  fill: rgba(255, 255, 255, 0.95);
+}
+
+.piano-key.white.active {
+  fill: rgba(100, 108, 255, 0.4);
+  stroke: rgba(100, 108, 255, 0.9);
+  stroke-width: 2;
+}
+
+.piano-key.black {
+  fill: rgba(30, 30, 30, 0.95);
+}
+
+.piano-key.black.active {
+  fill: rgba(100, 108, 255, 0.6);
+  stroke: rgba(100, 108, 255, 0.9);
+  stroke-width: 2;
+}
+
+.piano-text {
+  pointer-events: none;
+  fill: rgba(0, 0, 0, 0.8);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}

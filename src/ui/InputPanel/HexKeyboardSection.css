@@ -1,0 +1,88 @@
+/* Hex Keyboard - Layout & Positioning */
+.hex-stage {
+  overflow: auto;
+  padding: 6px 2px;
+}
+
+.hex-svg {
+  width: 100%;
+  min-width: 720px;
+  height: auto;
+  display: block;
+}
+
+.hex-keyboard-section__container {
+  min-height: 100%;
+  min-width: 100%;
+  width: auto;
+  height: auto;
+}
+
+.hex-keyboard-section__settings-toggle {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.hex-keyboard-section__settings-row {
+  margin-top: 8px;
+}
+
+.hex-keyboard-section__input-narrow {
+  width: 80px;
+}
+
+.hex-keyboard-section__input-medium {
+  width: 70px;
+}
+
+/* Hex Keyboard - Appearance */
+.hex-outline {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.22);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.hex-poly {
+  stroke: rgba(255, 255, 255, 0.16);
+  stroke-width: 1;
+  cursor: pointer;
+}
+
+.hex-poly.white {
+  fill: rgba(255, 255, 255, 0.06);
+}
+
+.hex-poly.black {
+  fill: rgba(255, 255, 255, 0.025);
+}
+
+.hex-poly.tiled {
+  opacity: 0.55;
+}
+
+.hex-poly.cnote {
+  stroke-width: 2;
+}
+
+.hex-poly:hover {
+  stroke: rgba(100, 108, 255, 0.9);
+}
+
+.hex-poly.active {
+  fill: rgba(100, 108, 255, 0.25);
+  stroke: rgba(100, 108, 255, 0.9);
+}
+
+.hex-text {
+  pointer-events: none;
+  fill: rgba(255, 255, 255, 0.92);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.hex-text-note {
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.9;
+}

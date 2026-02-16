@@ -99,7 +99,7 @@ export function AudioSection() {
               setAudioEnvelope(a, audioSettings.release);
               audio.setSettings({ attack: a });
             }}
-            style={{ width: 90 }}
+            className="input-width-90"
           />
         </label>
         <label className="hint">
@@ -115,7 +115,7 @@ export function AudioSection() {
               setAudioEnvelope(audioSettings.attack, r);
               audio.setSettings({ release: r });
             }}
-            style={{ width: 90 }}
+            className="input-width-90"
           />
         </label>
       </div>

@@ -1,6 +1,7 @@
-import { useMemo } from "react";
+import { useMemo, useEffect, useRef } from "react";
 import { useStore } from "../../store/useStore";
 import { pitchClassName } from "../../music/theory";
+import { getPianoController } from "../../input/getPianoController";
 
 function midiNoteToOctave(note: number): number {
   return Math.floor(note / 12) - 1;
@@ -52,10 +53,68 @@ export function PianoSection() {
   const pianoEnabled = useStore((s) => s.noteDisplay.pianoEnabled);
   const lowestNote = useStore((s) => s.noteDisplay.lowestNote);
   const highestNote = useStore((s) => s.noteDisplay.highestNote);
-  const setPianoEnabled = useStore((s) => s.setPianoEnabled);
   const setNoteDisplayRange = useStore((s) => s.setNoteDisplayRange);
+  const channel = useStore((s) => s.musical.channel);
+  const holdMode = useStore((s) => s.input.holdMode);
 
   const activeNotesSet = useMemo(() => new Set(notePool), [notePool]);
+
+  const controller = useMemo(() => getPianoController(), []);
+
+  const dragRef = useRef<{
+    pointerId: number | null;
+    lastNote: number | null;
+  }>({ pointerId: null, lastNote: null });
+
+  const hoverKeyId = (pointerId: number, note: number) => `piano:pointer:${pointerId}:hover:${note}`;
+  const monoKeyId = (pointerId: number) => `piano:pointer:${pointerId}:mono`;
+
+  const noteFromPoint = (clientX: number, clientY: number): number | null => {
+    const el = document.elementFromPoint(clientX, clientY) as Element | null;
+    const keyEl = el?.closest?.("[data-note]") as Element | null;
+    if (!keyEl) return null;
+    const v = keyEl.getAttribute("data-note");
+    if (!v) return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  const updateDragToNote = (pointerId: number, nextNote: number | null) => {
+    const prevNote = dragRef.current.lastNote;
+    if (prevNote === nextNote) return;
+
+    // Release previous
+    if (prevNote !== null) {
+      if (holdMode === "off") controller.release(monoKeyId(pointerId));
+      else controller.release(hoverKeyId(pointerId, prevNote));
+    }
+
+    // Press new
+    if (nextNote !== null) {
+      if (holdMode === "off") controller.pressWithChannel(monoKeyId(pointerId), nextNote, channel as any, 100);
+      else controller.pressWithChannel(hoverKeyId(pointerId, nextNote), nextNote, channel as any, 100);
+    }
+
+    dragRef.current.pointerId = pointerId;
+    dragRef.current.lastNote = nextNote;
+  };
+
+  const releaseDrag = (pointerId: number) => {
+    const prevNote = dragRef.current.lastNote;
+    if (prevNote === null) return;
+    if (holdMode === "off") controller.release(monoKeyId(pointerId));
+    else controller.release(hoverKeyId(pointerId, prevNote));
+    dragRef.current.pointerId = null;
+    dragRef.current.lastNote = null;
+  };
+
+  // Safety stop on key config changes (esp. when switching modes).
+  useEffect(() => {
+    controller.allOff();
+    dragRef.current.pointerId = null;
+    dragRef.current.lastNote = null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [holdMode, channel]);
 
   const keys = useMemo(() => {
     const result: Array<{
@@ -107,34 +166,12 @@ export function PianoSection() {
   }, [keys]);
 
   if (!pianoEnabled) {
-    return (
-      <div>
-        <div className="row">
-          <label>
-            <input
-              type="checkbox"
-              checked={pianoEnabled}
-              onChange={(e) => setPianoEnabled(e.target.checked)}
-            />{" "}
-            Show Piano
-          </label>
-        </div>
-      </div>
-    );
+    return null;
   }
 
   return (
     <div>
-
       <div className="row wrap">
-        <label>
-          <input
-            type="checkbox"
-            checked={pianoEnabled}
-            onChange={(e) => setPianoEnabled(e.target.checked)}
-          />{" "}
-          Show Piano
-        </label>
 
         <label>
           Range{" "}
@@ -144,7 +181,7 @@ export function PianoSection() {
             max={127}
             value={lowestNote}
             onChange={(e) => setNoteDisplayRange(Number(e.target.value), highestNote)}
-            style={{ width: 60 }}
+            className="input-width-60"
           />{" "}
           to{" "}
           <input
@@ -153,16 +190,39 @@ export function PianoSection() {
             max={127}
             value={highestNote}
             onChange={(e) => setNoteDisplayRange(lowestNote, Number(e.target.value))}
-            style={{ width: 60 }}
+            className="input-width-60"
           />
         </label>
       </div>
 
-      <div className="piano-stage" style={{ overflowX: "auto", padding: "8px 2px" }}>
+      <div className="piano-stage piano-stage--custom">
         <svg
           className="piano-svg"
           viewBox={`0 0 ${totalWidth} 120`}
           style={{ width: "100%", minWidth: `${Math.min(totalWidth, 600)}px`, height: "auto", display: "block" }}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            try {
+              (e.currentTarget as any).setPointerCapture?.(e.pointerId);
+            } catch {
+              // ignore
+            }
+            const n = noteFromPoint(e.clientX, e.clientY);
+            updateDragToNote(e.pointerId, n);
+          }}
+          onPointerMove={(e) => {
+            if (dragRef.current.pointerId !== e.pointerId) return;
+            const n = noteFromPoint(e.clientX, e.clientY);
+            updateDragToNote(e.pointerId, n);
+          }}
+          onPointerUp={(e) => {
+            if (dragRef.current.pointerId !== e.pointerId) return;
+            releaseDrag(e.pointerId);
+          }}
+          onPointerCancel={(e) => {
+            if (dragRef.current.pointerId !== e.pointerId) return;
+            releaseDrag(e.pointerId);
+          }}
         >
           {/* White keys first (background) */}
           {keys
@@ -171,7 +231,6 @@ export function PianoSection() {
               const isActive = activeNotesSet.has(key.note);
               const pc = ((key.note % 12) + 12) % 12;
               const noteName = pitchClassName(pc);
-
               return (
                 <g key={`white-${key.note}`}>
                   <rect
@@ -181,6 +240,7 @@ export function PianoSection() {
                     width={key.width}
                     height={key.height}
                     rx={2}
+                    data-note={key.note}
                   />
                   <text
                     className="piano-text"
@@ -212,7 +272,6 @@ export function PianoSection() {
               const isActive = activeNotesSet.has(key.note);
               const pc = ((key.note % 12) + 12) % 12;
               const noteName = pitchClassName(pc);
-
               return (
                 <g key={`black-${key.note}`}>
                   <rect
@@ -222,6 +281,7 @@ export function PianoSection() {
                     width={key.width}
                     height={key.height}
                     rx={2}
+                    data-note={key.note}
                   />
                   <text
                     className="piano-text"
@@ -242,7 +302,7 @@ export function PianoSection() {
       <p className="hint">
         Active notes: <span className="mono">{notePool.length > 0 ? notePool.join(", ") : "(none)"}</span>
         {notePool.some((n) => n < lowestNote || n > highestNote) && (
-          <span className="hint" style={{ marginLeft: "8px" }}>
+          <span className="hint spacing-left">
             (some notes outside display range)
           </span>
         )}

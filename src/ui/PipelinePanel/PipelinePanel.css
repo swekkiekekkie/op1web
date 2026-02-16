@@ -1,0 +1,192 @@
+/* Pipeline Panel / Addable - Layout & Positioning */
+.addable-row {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  min-height: 120px;
+}
+
+.addable-row--row {
+  flex-direction: row;
+}
+
+.addable-row--column {
+  flex-direction: column;
+}
+
+.addable-row--empty {
+  align-items: center;
+  justify-content: center;
+}
+
+.addable-empty {
+  position: relative;
+  padding: 24px 28px;
+  text-align: center;
+}
+
+.addable-item {
+  position: relative;
+  flex: 1 1 0;
+  min-width: var(--min-item, 260px);
+  overflow: hidden;
+  transition: transform 160ms ease;
+  touch-action: none;
+  cursor: grab;
+}
+
+.addable-item[data-dragging="true"] {
+  transition: none;
+  z-index: 3;
+  cursor: grabbing;
+}
+
+.addable-item__content {
+  padding: 16px;
+  height: 100%;
+}
+
+.addable-hover-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.addable-item:hover .addable-hover-zone {
+  opacity: 1;
+}
+
+.addable-hover-zone--start {
+  left: 0;
+  justify-content: flex-start;
+  padding-left: 8px;
+}
+
+.addable-hover-zone--end {
+  right: 0;
+  justify-content: flex-end;
+  padding-right: 8px;
+}
+
+.addable-row--column .addable-hover-zone {
+  width: auto;
+  height: 44px;
+  left: 0;
+  right: 0;
+  padding: 0 8px;
+}
+
+.addable-row--column .addable-hover-zone--start {
+  top: 0;
+  bottom: auto;
+  justify-content: flex-start;
+  padding-top: 8px;
+}
+
+.addable-row--column .addable-hover-zone--end {
+  bottom: 0;
+  top: auto;
+  justify-content: flex-end;
+  padding-bottom: 8px;
+}
+
+.addable-plus {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.addable-menu {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  z-index: 2;
+}
+
+.addable-menu--start {
+  left: 12px;
+}
+
+.addable-menu--end {
+  right: 12px;
+}
+
+.addable-row--column .addable-menu--start {
+  left: 50%;
+  right: auto;
+  top: 12px;
+  transform: translateX(-50%);
+}
+
+.addable-row--column .addable-menu--end {
+  left: 50%;
+  right: auto;
+  top: auto;
+  bottom: 12px;
+  transform: translateX(-50%);
+}
+
+.addable-menu--center {
+  position: static;
+  transform: none;
+  margin-top: 10px;
+}
+
+.addable-menu button {
+  font-size: 12px;
+  padding: 6px 10px;
+}
+
+.pipeline-panel__input-wide {
+  width: 90px;
+}
+
+.pipeline-panel__input-medium {
+  width: 80px;
+}
+
+.pipeline-panel__input-narrow {
+  width: 70px;
+}
+
+/* Pipeline Panel / Addable - Appearance */
+.addable-empty {
+  border-radius: 14px;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.addable-item {
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.addable-item[data-dragging="true"] {
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+
+.addable-plus {
+  border-radius: 999px;
+  background: rgba(20, 20, 20, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.addable-menu {
+  background: rgba(12, 12, 12, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 10px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}

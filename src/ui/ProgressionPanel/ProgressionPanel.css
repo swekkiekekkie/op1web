@@ -1,0 +1,4 @@
+/* Progression Panel - Layout & Positioning */
+.timeline-block--progression .timeline-block__summary {
+  justify-content: space-between;
+}

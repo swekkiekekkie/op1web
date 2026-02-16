@@ -1,0 +1,83 @@
+/* SplitPane - Layout & Positioning */
+.split-pane {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+  gap: 0;
+}
+
+.split-pane--horizontal {
+  flex-direction: row;
+}
+
+.split-pane--vertical {
+  flex-direction: column;
+}
+
+.split-pane__pane {
+  min-width: 0;
+  min-height: 0;
+  flex: 0 1 auto;
+  padding: var(--pane-pad, 16px);
+  display: flex;
+  flex-direction: column;
+}
+
+.split-pane__inner {
+  height: auto;
+  min-height: 100%;
+  width: 100%;
+  transform: scale(var(--pane-scale, 1));
+  transform-origin: top left;
+}
+
+.split-pane__divider {
+  flex: 0 0 10px;
+  position: relative;
+}
+
+.split-pane--vertical .split-pane__divider {
+  cursor: row-resize;
+}
+
+.split-pane__divider::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 2px;
+  height: 30px;
+}
+
+.split-pane--vertical .split-pane__divider::after {
+  width: 30px;
+  height: 2px;
+}
+
+/* SplitPane - Appearance */
+.split-pane__pane {
+  overflow: auto;
+}
+
+.split-pane__divider {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 0;
+  border-bottom: 0;
+  cursor: col-resize;
+}
+
+.split-pane--vertical .split-pane__divider {
+  border-left: 0;
+  border-right: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.split-pane__divider::after {
+  background: rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+}

@@ -1,28 +1,36 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { romanNumeralForChord } from "../../music/theory";
 import { useStore } from "../../store/useStore";
+import { normalizeLoopRange, timelineStepOffset } from "../../timeline/stepTimeline";
 import { Panel } from "../Panel";
+import { TimelineStrip } from "../TimelineStrip";
 
 export function ProgressionPanel() {
   const progression = useStore((s) => s.progression);
   const theory = useStore((s) => s.theory);
+  const detectedChord = useStore((s) => s.detectedChord);
   const setEnabled = useStore((s) => s.setProgressionEnabled);
   const setVoiceLeading = useStore((s) => s.setVoiceLeading);
   const setVoiceLeadingCenterNote = useStore((s) => s.setVoiceLeadingCenterNote);
   const setLoop = useStore((s) => s.setProgressionLoop);
   const move = useStore((s) => s.moveProgressionItem);
   const remove = useStore((s) => s.removeProgressionItem);
-  const setLen = useStore((s) => s.setProgressionItemLengthSteps);
+  const setLength = useStore((s) => s.setProgressionItemLengthSteps);
+  const addChordToProgression = useStore((s) => s.addChordToProgression);
+  const chordSourceId = useStore((s) => s.pipeline.chordSourceId);
+  const transport = useStore((s) => s.transport);
+  const stepTicks = useStore((s) => s.stepTicks);
 
-  const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const loopInfo = useMemo(
+    () => normalizeLoopRange(progression.items.length, progression.loop),
+    [progression.items.length, progression.loop],
+  );
 
-  const loopInfo = useMemo(() => {
-    const n = progression.items.length;
-    if (n === 0) return { start: 0, end: 0, ok: false };
-    const start = Math.max(0, Math.min(n - 1, progression.loop.startIndex));
-    const end = Math.max(0, Math.min(n - 1, progression.loop.endIndex));
-    return { start, end, ok: start <= end };
-  }, [progression.items.length, progression.loop.startIndex, progression.loop.endIndex]);
+  const stepPosition = transport.tick / Math.max(1, stepTicks);
+  const playheadInfo = useMemo(
+    () => timelineStepOffset(progression.items, progression.loop, stepPosition),
+    [progression.items, progression.loop, stepPosition],
+  );
 
   return (
     <Panel title="Progression">
@@ -33,10 +41,13 @@ export function ProgressionPanel() {
             type="checkbox"
             checked={progression.enabled}
             onChange={(e) => setEnabled(e.target.checked)}
-            disabled={progression.items.length === 0}
+            disabled={progression.items.length === 0 || chordSourceId !== "progressionChord"}
           />{" "}
           Enabled
         </label>
+        {chordSourceId !== "progressionChord" ? (
+          <span className="hint">Enable via Pipeline → Chord source</span>
+        ) : null}
 
         <label>
           <input
@@ -65,7 +76,7 @@ export function ProgressionPanel() {
             max={127}
             value={progression.voiceLeading.centerNote}
             onChange={(e) => setVoiceLeadingCenterNote(Number(e.target.value))}
-            style={{ width: 70 }}
+            className="input-width-70"
             disabled={progression.items.length === 0 || !progression.voiceLeading.enabled}
           />
         </label>
@@ -78,7 +89,7 @@ export function ProgressionPanel() {
             max={Math.max(0, progression.items.length - 1)}
             value={progression.loop.startIndex}
             onChange={(e) => setLoop(progression.loop.enabled, Number(e.target.value), progression.loop.endIndex)}
-            style={{ width: 70 }}
+            className="input-width-70"
             disabled={progression.items.length === 0}
           />
         </label>
@@ -90,7 +101,7 @@ export function ProgressionPanel() {
             max={Math.max(0, progression.items.length - 1)}
             value={progression.loop.endIndex}
             onChange={(e) => setLoop(progression.loop.enabled, progression.loop.startIndex, Number(e.target.value))}
-            style={{ width: 70 }}
+            className="input-width-70"
             disabled={progression.items.length === 0}
           />
         </label>
@@ -103,57 +114,69 @@ export function ProgressionPanel() {
         ) : null}
       </div>
 
-      <div className="progression-strip" aria-label="Chord progression timeline">
-        {progression.items.length === 0 ? (
-          <span className="hint">(empty) press Enter to save chord</span>
-        ) : (
-          progression.items.map((it, idx) => {
-            const isPlaying = progression.enabled && idx === progression.playhead.chordIndex;
-            const rn = romanNumeralForChord({
-              chord: it.chord,
-              keyRootPc: theory.keyRootPc,
-              scaleMode: theory.scaleMode,
-            }).numeral;
-            return (
-              <div
-                key={it.id}
-                className={`prog-item${isPlaying ? " active" : ""}`}
-                draggable
-                onDragStart={() => setDragIdx(idx)}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={() => {
-                  if (dragIdx === null) return;
-                  move(dragIdx, idx);
-                  setDragIdx(null);
-                }}
-                title="Drag to reorder"
-              >
-                <div className="prog-top">
-                  <span className="mono">
-                    {it.chord.name} <span className="hint">{rn}</span>
-                  </span>
-                  <button onClick={() => remove(it.id)} title="Remove">
-                    ×
-                  </button>
-                </div>
-                <div className="prog-bottom">
-                  <label className="hint">
-                    len{" "}
-                    <input
-                      type="number"
-                      min={1}
-                      max={256}
-                      value={it.lengthSteps}
-                      onChange={(e) => setLen(it.id, Number(e.target.value))}
-                      style={{ width: 70 }}
-                    />
-                  </label>
-                </div>
-              </div>
-            );
-          })
+      <TimelineStrip
+        ariaLabel="Chord progression timeline"
+        items={progression.items}
+        getId={(item) => item.id}
+        getLengthSteps={(item) => item.lengthSteps}
+        playheadStepOffset={playheadInfo.totalSteps > 0 ? playheadInfo.stepOffset : undefined}
+        totalSteps={playheadInfo.totalSteps}
+        onReorder={(from, to) => move(from, to)}
+        isPlaying={(_, idx) => progression.enabled && idx === progression.playhead.chordIndex}
+        blockClassName={() => "timeline-block--progression"}
+        containerProps={{
+          tabIndex: 0,
+          onKeyDown: (e) => {
+            if (e.key !== "Enter") return;
+            if (!detectedChord?.notes?.length) return;
+            addChordToProgression(detectedChord);
+          },
+        }}
+        emptyContent={
+          <span className="hint">
+            (empty) press Enter or{" "}
+            <button
+              onClick={() => {
+                if (!detectedChord?.notes?.length) return;
+                addChordToProgression(detectedChord);
+              }}
+            >
+              Add current chord
+            </button>
+          </span>
+        }
+        renderTitle={(it) => {
+          const rn = romanNumeralForChord({
+            chord: it.chord,
+            keyRootPc: theory.keyRootPc,
+            scaleMode: theory.scaleMode,
+          }).numeral;
+          return (
+            <>
+              <span className="mono">{it.chord.name}</span>
+              <span className="hint">{rn}</span>
+            </>
+          );
+        }}
+        renderSummary={(it) => (
+          <>
+            <label className="hint">
+              len{" "}
+              <input
+                type="number"
+                min={1}
+                max={512}
+                value={it.lengthSteps}
+                onChange={(e) => setLength(it.id, Number(e.target.value))}
+                className="input-width-60"
+              />
+            </label>
+            <button className="timeline-block__remove" onClick={() => remove(it.id)} title="Remove">
+              ×
+            </button>
+          </>
         )}
-      </div>
+      />
     </Panel>
   );
 }

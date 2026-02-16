@@ -13,19 +13,11 @@ export function Panel({ title, children, defaultExpanded = true }: PanelProps) {
   return (
     <section className="panel">
       <div className="panel-header">
-        <div className="row" style={{ marginBottom: 0 }}>
-          <h2 style={{ margin: 0, flex: 1 }}>{title}</h2>
+        <div className="row panel-header__row">
+          <h2 className="panel-header__title">{title}</h2>
           <button
             onClick={() => setExpanded(!expanded)}
-            style={{
-              padding: "4px 8px",
-              fontSize: "12px",
-              background: "transparent",
-              border: "1px solid rgba(255, 255, 255, 0.2)",
-              borderRadius: "4px",
-              color: "inherit",
-              cursor: "pointer",
-            }}
+            className="panel-header__toggle"
           >
             {expanded ? "▼" : "▶"}
           </button>

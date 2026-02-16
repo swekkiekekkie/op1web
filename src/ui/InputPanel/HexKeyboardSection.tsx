@@ -4,26 +4,11 @@ import {
   getHexKeyboardController,
   listHexKeys,
   noteForXY,
-  xyForKeyChar,
 } from "../../hex/HexKeyboardController";
 import { useStore } from "../../store/useStore";
+import type { MidiChannel } from "../../types/music";
 
 const SQRT3 = Math.sqrt(3);
-
-function isTypingTarget(t: EventTarget | null): boolean {
-  if (!t) return false;
-  if (!(t instanceof HTMLElement)) return false;
-  const tag = t.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
-  return t.isContentEditable;
-}
-
-function normalizeKeyChar(key: string): string | null {
-  if (!key) return null;
-  // We only support the explicit 1-character keys in the layout.
-  if (key.length !== 1) return null;
-  return key.toLowerCase();
-}
 
 function parseMidiNoteMessages(
   data: Uint8Array,
@@ -140,7 +125,6 @@ export function HexKeyboardSection() {
   const channel = useStore((s) => s.musical.channel);
   const notePool = useStore((s) => s.notePool);
 
-  const setEnabled = useStore((s) => s.setHexEnabled);
   const setRowStep = useStore((s) => s.setHexRowStep);
   const setRootNote = useStore((s) => s.setHexRootNote);
   const setVelocity = useStore((s) => s.setHexVelocity);
@@ -156,6 +140,7 @@ export function HexKeyboardSection() {
   useEffect(() => controller.subscribe(() => bump((v) => v + 1)), [controller]);
 
   const activeNotes = controller.getActiveNotes();
+  const [showSettings, setShowSettings] = useState(false);
 
   const svgModel = useMemo(() => {
     const physical = listHexKeys();
@@ -270,37 +255,6 @@ export function HexKeyboardSection() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [holdMode, rowStep, rootNote, velocity, channel]);
 
-  // QWERTY keyboard listeners.
-  useEffect(() => {
-    if (!enabled) return;
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat) return;
-      if (isTypingTarget(e.target)) return;
-      const k = normalizeKeyChar(e.key);
-      if (!k) return;
-      if (!xyForKeyChar(k)) return;
-      e.preventDefault();
-      controller.pressByKeyChar(k);
-    };
-
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (isTypingTarget(e.target)) return;
-      const k = normalizeKeyChar(e.key);
-      if (!k) return;
-      if (!xyForKeyChar(k)) return;
-      e.preventDefault();
-      controller.releaseByKeyChar(k);
-    };
-
-    window.addEventListener("keydown", onKeyDown, { passive: false });
-    window.addEventListener("keyup", onKeyUp, { passive: false });
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
-    };
-  }, [enabled, controller]);
-
   // Performance MIDI input -> behave like tile presses/releases (hold modes apply).
   useEffect(() => {
     if (!enabled) return;
@@ -311,120 +265,126 @@ export function HexKeyboardSection() {
           controller.allOff();
           continue;
         }
-        if (msg.type === "noteOn") controller.pressByMidiNote(msg.note, msg.channel as any);
-        else controller.releaseByMidiNote(msg.note, msg.channel as any);
+        if (msg.type === "noteOn") controller.pressByMidiNote(msg.note, msg.channel as MidiChannel);
+        else controller.releaseByMidiNote(msg.note, msg.channel as MidiChannel);
       }
     });
   }, [enabled, controller]);
 
-  return (
-    <div>
-      <div className="row">
-        <label>
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(e) => setEnabled(e.target.checked)}
-          />{" "}
-          Enabled
-        </label>
-      </div>
+  if (!enabled) {
+    return null;
+  }
 
+  return (
+    <div className="hex-keyboard-section__container">
       <div className="row wrap">
         <label>
-          Row step (NW-up){" "}
-          <input
-            type="number"
-            value={rowStep}
-            onChange={(e) => setRowStep(Number(e.target.value))}
-            style={{ width: 80 }}
-          />{" "}
-          <span className="hint">semitones</span>
-        </label>
-
-        <label>
-          Root note (z){" "}
-          <input
-            type="number"
-            min={0}
-            max={127}
-            value={rootNote}
-            onChange={(e) => setRootNote(Number(e.target.value))}
-            style={{ width: 80 }}
-          />
-        </label>
-
-        <label>
-          Velocity{" "}
-          <input
-            type="number"
-            min={0}
-            max={127}
-            value={velocity}
-            onChange={(e) => setVelocity(Number(e.target.value))}
-            style={{ width: 80 }}
-          />
-        </label>
-
-        <label>
-          Gap{" "}
-          <input
-            type="number"
-            min={0}
-            max={24}
-            value={gap}
-            onChange={(e) => setGap(Number(e.target.value))}
-            style={{ width: 80 }}
-          />{" "}
-          <span className="hint">px</span>
-        </label>
-
-        <label>
-          Size{" "}
-          <input
-            type="number"
-            min={12}
-            max={90}
-            value={size}
-            onChange={(e) => setSize(Number(e.target.value))}
-            style={{ width: 80 }}
-          />{" "}
-          <span className="hint">px</span>
-        </label>
-
-        <label>
-          Tile X{" "}
-          <input
-            type="number"
-            min={0}
-            max={24}
-            value={tileX}
-            onChange={(e) => setTileX(Number(e.target.value))}
-            style={{ width: 70 }}
-          />
-        </label>
-
-        <label>
-          Tile Y{" "}
-          <input
-            type="number"
-            min={0}
-            max={24}
-            value={tileY}
-            onChange={(e) => setTileY(Number(e.target.value))}
-            style={{ width: 70 }}
-          />
-        </label>
-
-        <label title="Keep arp note pool synced to the current active notes">
-          <input
-            type="checkbox"
-            checked={syncToArp}
-            onChange={(e) => setSyncToArp(e.target.checked)}
-          />{" "}
-          Sync to Arp
+          <button
+            onClick={() => setShowSettings(!showSettings)}
+            className="hex-keyboard-section__settings-toggle"
+          >
+            {showSettings ? "▼" : "▶"} Settings
+          </button>
         </label>
       </div>
+
+      {showSettings && (
+        <div className="row wrap hex-keyboard-section__settings-row">
+          <label>
+            Row step (NW-up){" "}
+            <input
+              type="number"
+              value={rowStep}
+              onChange={(e) => setRowStep(Number(e.target.value))}
+              className="input-width-80"
+            />{" "}
+            <span className="hint">semitones</span>
+          </label>
+
+          <label>
+            Root note (z){" "}
+            <input
+              type="number"
+              min={0}
+              max={127}
+              value={rootNote}
+              onChange={(e) => setRootNote(Number(e.target.value))}
+              className="input-width-80"
+            />
+          </label>
+
+          <label>
+            Velocity{" "}
+            <input
+              type="number"
+              min={0}
+              max={127}
+              value={velocity}
+              onChange={(e) => setVelocity(Number(e.target.value))}
+              className="input-width-80"
+            />
+          </label>
+
+          <label>
+            Gap{" "}
+            <input
+              type="number"
+              min={0}
+              max={24}
+              value={gap}
+              onChange={(e) => setGap(Number(e.target.value))}
+              className="input-width-80"
+            />{" "}
+            <span className="hint">px</span>
+          </label>
+
+          <label>
+            Size{" "}
+            <input
+              type="number"
+              min={12}
+              max={90}
+              value={size}
+              onChange={(e) => setSize(Number(e.target.value))}
+              className="input-width-80"
+            />{" "}
+            <span className="hint">px</span>
+          </label>
+
+          <label>
+            Tile X{" "}
+            <input
+              type="number"
+              min={0}
+              max={24}
+              value={tileX}
+              onChange={(e) => setTileX(Number(e.target.value))}
+              className="input-width-70"
+            />
+          </label>
+
+          <label>
+            Tile Y{" "}
+            <input
+              type="number"
+              min={0}
+              max={24}
+              value={tileY}
+              onChange={(e) => setTileY(Number(e.target.value))}
+              className="input-width-70"
+            />
+          </label>
+
+          <label title="Keep arp note pool synced to the current active notes">
+            <input
+              type="checkbox"
+              checked={syncToArp}
+              onChange={(e) => setSyncToArp(e.target.checked)}
+            />{" "}
+            Sync to Arp
+          </label>
+        </div>
+      )}
 
       <div className="hex-stage" aria-label="Hex keyboard grid">
         <svg className="hex-svg" viewBox={svgModel.viewBox} role="img">
@@ -446,7 +406,10 @@ export function HexKeyboardSection() {
                   onPointerDown={(e) => {
                     if (!enabled) return;
                     e.preventDefault();
-                    (e.currentTarget as any).setPointerCapture?.(e.pointerId);
+                    const el = e.currentTarget as unknown as {
+                      setPointerCapture?: (pointerId: number) => void;
+                    };
+                    el.setPointerCapture?.(e.pointerId);
                     controller.pressByXY(c.x, c.y, keyIdForPointer(e.pointerId));
                   }}
                   onPointerUp={(e) => controller.releaseByKeyId(keyIdForPointer(e.pointerId))}

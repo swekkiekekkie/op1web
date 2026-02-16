@@ -47,7 +47,7 @@ export function OutputPanel() {
 
       <MidiInputSelectors state={midiState} />
       {showAudio ? (
-        <div style={{ marginTop: "12px" }}>
+        <div className="spacing-top">
           <AudioSection />
         </div>
       ) : null}

@@ -1,5 +1,5 @@
 import { Panel } from "../Panel";
-import { useStore } from "../../store/useStore";
+import { useStore, type ScaleMode } from "../../store/useStore";
 
 import { pitchClassName } from "../../music/theory";
 
@@ -21,7 +21,7 @@ export function GenerationPanel() {
           Key enabled
         </label>
 
-        <label className="hint" style={{ opacity: theory.keyEnabled ? 1 : 0.5 }}>
+        <label className={`hint ${theory.keyEnabled ? "" : "hint--disabled"}`}>
           Tonic{" "}
           <select
             value={theory.keyRootPc}
@@ -36,11 +36,11 @@ export function GenerationPanel() {
           </select>
         </label>
 
-        <label className="hint" style={{ opacity: theory.keyEnabled ? 1 : 0.5 }}>
+        <label className={`hint ${theory.keyEnabled ? "" : "hint--disabled"}`}>
           Mode{" "}
           <select
             value={theory.scaleMode}
-            onChange={(e) => setScaleMode(e.target.value as any)}
+            onChange={(e) => setScaleMode(e.target.value as ScaleMode)}
             disabled={!theory.keyEnabled}
           >
             <option value="major">major</option>

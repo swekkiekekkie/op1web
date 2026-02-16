@@ -1,0 +1,61 @@
+/* Sidebar - Layout & Positioning */
+.io-sidebar {
+  position: relative;
+  z-index: 30;
+  height: 100%;
+}
+
+.io-sidebar__panel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--sidebar-width, 320px);
+  height: 100%;
+  transform: translateX(-100%);
+  transition: transform 180ms ease;
+  overflow: visible;
+}
+
+.io-sidebar--open .io-sidebar__panel {
+  transform: translateX(0);
+}
+
+.io-sidebar__content {
+  height: 100%;
+  overflow: auto;
+  padding: 14px;
+}
+
+.io-sidebar__toggle {
+  position: absolute;
+  right: -40px;
+  top: 16px;
+  z-index: 31;
+  padding: 8px 10px;
+  width: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 180ms ease;
+}
+
+.io-sidebar:not(.io-sidebar--open) .io-sidebar__toggle {
+  padding: 12px 10px;
+}
+
+/* Sidebar - Appearance */
+.io-sidebar__panel {
+  background: rgba(20, 20, 20, 0.95);
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+
+.io-sidebar__toggle {
+  border-radius: 0 10px 10px 0;
+  background: rgba(20, 20, 20, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-left: none;
+  color: rgba(255, 255, 255, 0.9);
+  cursor: pointer;
+  font-size: 13px;
+}

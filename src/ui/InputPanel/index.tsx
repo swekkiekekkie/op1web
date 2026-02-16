@@ -1,8 +1,5 @@
 import { useStore } from "../../store/useStore";
 import { ChordSection } from "./ChordSection";
-import { GuitarSection } from "./GuitarSection";
-import { HexKeyboardSection } from "./HexKeyboardSection";
-import { PianoSection } from "./PianoSection";
 import { Panel } from "../Panel";
 
 export function InputPanel() {
@@ -44,19 +41,7 @@ export function InputPanel() {
         </label>
       </div>
 
-      <div style={{ marginTop: "12px" }}>
-        <HexKeyboardSection />
-      </div>
-
-      <div style={{ marginTop: "12px" }}>
-        <PianoSection />
-      </div>
-
-      <div style={{ marginTop: "12px" }}>
-        <GuitarSection />
-      </div>
-
-      <div style={{ marginTop: "12px" }}>
+      <div className="spacing-top">
         <ChordSection />
       </div>
     </Panel>

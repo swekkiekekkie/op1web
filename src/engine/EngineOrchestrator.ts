@@ -7,7 +7,6 @@ import { InternalClock } from "../clock/InternalClock";
 import { MidiClockFollower } from "../clock/MidiClockFollower";
 import { LookaheadScheduler } from "../scheduler/LookaheadScheduler";
 import { ActiveNoteRegistry } from "../music/ActiveNoteRegistry";
-import { ArpEngine } from "../music/ArpEngine";
 import { PatternArpEngine } from "../music/PatternArpEngine";
 import type { NoteEvent } from "../types/music";
 import { OutputRouter } from "./OutputRouter";
@@ -28,7 +27,6 @@ export class EngineOrchestrator {
   private readonly internalClock: InternalClock;
   private readonly midiClock: MidiClockFollower;
   private activeClock: Clock;
-  private readonly arp: ArpEngine;
   private readonly patternArp: PatternArpEngine;
   private readonly registry = new ActiveNoteRegistry();
   private scheduler: LookaheadScheduler;
@@ -48,17 +46,16 @@ export class EngineOrchestrator {
     this.internalClock = new InternalClock({ ppq: 96, bpm: s.transport.bpm });
     this.midiClock = new MidiClockFollower({ ppq: 96 });
     this.activeClock = s.transport.clockMode === "external" ? this.midiClock : this.internalClock;
-    this.arp = new ArpEngine();
-    this.arp.setSettings({ musical: s.musical, arp: s.arp, notePool: s.notePool });
     this.patternArp = new PatternArpEngine();
     this.patternArp.setSettings({
       channel: s.musical.channel,
-      gate: s.arp.gate,
+      arp: s.arp,
       chordFallback: s.notePool,
       progression: s.progression,
       pattern: s.pattern,
       pipeline: s.pipeline,
       patternTimeline: s.patternTimeline,
+      patternInstances: s.patternInstances,
       polyrhythm: s.polyrhythm,
       theory: s.theory,
     });
@@ -81,7 +78,6 @@ export class EngineOrchestrator {
       this.internalClock.setBpm(s.transport.bpm);
       this.internalClock.start();
     }
-    this.arp.resetSequence();
     if (s.transport.clockMode === "external") {
       // Important: do NOT schedule anything until we've seen F8 and are locked.
       // Otherwise we can't "unsend" already-queued timestamps when the first lock occurs.
@@ -171,44 +167,38 @@ export class EngineOrchestrator {
       next.arp.rate !== prev.arp.rate ||
       next.musical.channel !== prev.musical.channel ||
       next.notePool.join(",") !== prev.notePool.join(",") ||
-      next.arpSource !== prev.arpSource ||
       JSON.stringify(next.pattern) !== JSON.stringify(prev.pattern) ||
       JSON.stringify(next.progression) !== JSON.stringify(prev.progression) ||
       JSON.stringify(next.pipeline) !== JSON.stringify(prev.pipeline) ||
       JSON.stringify(next.patternTimeline) !== JSON.stringify(prev.patternTimeline) ||
+      JSON.stringify(next.patternInstances) !== JSON.stringify(prev.patternInstances) ||
       JSON.stringify(next.polyrhythm) !== JSON.stringify(prev.polyrhythm)
     ) {
-      this.arp.setSettings({
-        musical: next.musical,
-        arp: next.arp,
-        notePool: next.notePool,
-      });
       this.patternArp.setSettings({
         channel: next.musical.channel,
-        gate: next.arp.gate,
+        arp: next.arp,
         chordFallback: next.notePool,
         progression: next.progression,
         pattern: next.pattern,
         pipeline: next.pipeline,
         patternTimeline: next.patternTimeline,
+        patternInstances: next.patternInstances,
         polyrhythm: next.polyrhythm,
         theory: next.theory,
       });
-      // If the pool changed while running, restart the arp sequence so changes take effect immediately.
+      // If the pool changed while running, reschedule so changes take effect immediately.
       if (next.notePool.join(",") !== prev.notePool.join(",") && next.transport.running) {
-        this.arp.resetSequence();
         this.scheduler.resetScheduling(this.activeClock.getTransport().tick);
       }
       if (
-        (next.arpSource !== prev.arpSource ||
-          JSON.stringify(next.pattern) !== JSON.stringify(prev.pattern) ||
+        (JSON.stringify(next.pattern) !== JSON.stringify(prev.pattern) ||
           JSON.stringify(next.progression) !== JSON.stringify(prev.progression) ||
           JSON.stringify(next.pipeline) !== JSON.stringify(prev.pipeline) ||
           JSON.stringify(next.patternTimeline) !== JSON.stringify(prev.patternTimeline) ||
+          JSON.stringify(next.patternInstances) !== JSON.stringify(prev.patternInstances) ||
           JSON.stringify(next.polyrhythm) !== JSON.stringify(prev.polyrhythm)) &&
         next.transport.running
       ) {
-        this.arp.resetSequence();
         this.scheduler.resetScheduling(this.activeClock.getTransport().tick);
       }
     }
@@ -281,7 +271,6 @@ export class EngineOrchestrator {
 
     // If armed and we just achieved our first lock, start scheduling now (and only now).
     if (s.transport.running && locked && !this.scheduler.isRunning()) {
-      this.arp.resetSequence();
       this.scheduler.resetScheduling(this.midiClock.getTransport().tick);
       this.scheduler.start();
       return;
@@ -292,7 +281,6 @@ export class EngineOrchestrator {
       // Safest behavior: stop scheduler, kill notes, restart scheduling from the new tick.
       this.scheduler.stop();
       this.panic();
-      this.arp.resetSequence();
       this.scheduler.resetScheduling(this.midiClock.getTransport().tick);
       this.scheduler.start();
       return;
@@ -317,26 +305,23 @@ export class EngineOrchestrator {
         source: {
           generateStepEvents: (step) => {
             const s = this.getState();
-            if (s.arpSource === "pattern") {
-              const { events, chordIndex, patternBlockIndex } = this.patternArp.generateStepEvents(step);
-              // Best-effort playhead update for UI.
-              if (s.progression.playhead.chordIndex !== chordIndex) {
-                useStore.setState((prev) => ({
-                  progression: { ...prev.progression, playhead: { chordIndex } },
-                }));
-              }
-              if (
-                s.pipeline.patternSourceId === "patternTimeline" &&
-                typeof patternBlockIndex === "number" &&
-                s.patternTimeline.playhead.blockIndex !== patternBlockIndex
-              ) {
-                useStore.setState((prev) => ({
-                  patternTimeline: { ...prev.patternTimeline, playhead: { blockIndex: patternBlockIndex } },
-                }));
-              }
-              return events;
+            const { events, chordIndex, patternBlockIndex } = this.patternArp.generateStepEvents(step);
+            // Best-effort playhead update for UI.
+            if (s.progression.playhead.chordIndex !== chordIndex) {
+              useStore.setState((prev) => ({
+                progression: { ...prev.progression, playhead: { chordIndex } },
+              }));
             }
-            return this.arp.generateStepEvents(step);
+            if (
+              s.pipeline.patternSourceId === "patternTimeline" &&
+              typeof patternBlockIndex === "number" &&
+              s.patternTimeline.playhead.blockIndex !== patternBlockIndex
+            ) {
+              useStore.setState((prev) => ({
+                patternTimeline: { ...prev.patternTimeline, playhead: { blockIndex: patternBlockIndex } },
+              }));
+            }
+            return events;
           },
         },
         encodeNoteEvent: (evt) => this.encode(evt),

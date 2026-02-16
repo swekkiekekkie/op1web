@@ -19,7 +19,10 @@ export interface ChordSource {
 
 export interface PatternSource {
   /** Returns per-step pattern events as arrays of chord degrees + octave offsets. */
-  getHits(ctx: MusicContext, chordLen: number): Array<{ degree: number; octave: number; tie?: boolean; gateMul?: number }>;
+  getHits(
+    ctx: MusicContext,
+    chordNotes: number[],
+  ): Array<{ degree: number; octave: number; tie?: boolean; gateMul?: number }>;
 }
 
 export interface NoteMapper {

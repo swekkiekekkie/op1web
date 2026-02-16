@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { detectChord } from "../../music/chords";
-import { pitchClassName, romanNumeralForChord } from "../../music/theory";
+import { romanNumeralForChord } from "../../music/theory";
 import { useStore } from "../../store/useStore";
 
 export function ChordSection() {
@@ -22,7 +22,7 @@ export function ChordSection() {
   return (
     <div>
       <div className="row">
-        <strong style={{ fontSize: 18 }}>{detected.name}</strong>
+        <strong className="text-size-18">{detected.name}</strong>
         <span className="mono">{roman.numeral}</span>
         <span className="hint mono">
           conf {(detected.confidence * 100).toFixed(0)}%

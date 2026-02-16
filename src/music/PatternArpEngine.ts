@@ -5,24 +5,28 @@ import type {
   ChordProgressionState,
   GridPattern,
   MarkovPatternSettings,
+  PatternInstance,
   PatternSourceId,
   PatternTimelineState,
   PipelineConfig,
   PolyrhythmSettings,
   RandomPatternSettings,
 } from "../store/useStore";
+import type { ArpSettings } from "../types/music";
 import type { StepEventPipeline, MusicContext, ChordSource, PatternSource, NoteMapper } from "./modules";
 import { scalePcs } from "./theory";
 import type { TheorySettings, QuantizeMode } from "../store/useStore";
+import { timelineIndexAtStep } from "../timeline/stepTimeline";
 
 export interface PatternArpEngineSettings {
   channel: MidiChannel;
-  gate: number; // 0..1
+  arp: ArpSettings;
   chordFallback: number[]; // if progression disabled/empty
   progression: ChordProgressionState;
   pattern: ArpPatternState;
   pipeline: PipelineConfig;
   patternTimeline: PatternTimelineState;
+  patternInstances: Record<string, PatternInstance>;
   polyrhythm: PolyrhythmSettings;
   theory: TheorySettings;
 }
@@ -30,7 +34,7 @@ export interface PatternArpEngineSettings {
 export class PatternArpEngine {
   private settings: PatternArpEngineSettings = {
     channel: 1,
-    gate: 0.7,
+    arp: { mode: "up", rate: "1/16", gate: 0.7, swing: 0 },
     chordFallback: [],
     progression: {
       enabled: false,
@@ -48,14 +52,15 @@ export class PatternArpEngine {
     },
     pipeline: {
       chordSourceId: "progressionChord",
-      patternSourceId: "currentPattern",
+      patternSourceId: "sequence",
       noteMapperId: "chordDegreesWrap",
       postFxIds: ["quantize"],
       markov: { steps: 16, startDegree: 0, octave: 0, stabNotes: 1, matrix: [], seed: 1 },
     },
     patternTimeline: { enabled: false, items: [], loop: { enabled: true, startIndex: 0, endIndex: 0 }, playhead: { blockIndex: 0 } },
+    patternInstances: {},
     polyrhythm: { enabled: false, patternCycleSteps: 16 },
-    theory: { keyRootPc: 0, scaleMode: "major", quantize: { enabled: false, mode: "nearest" } },
+    theory: { keyRootPc: 0, scaleMode: "major", keyEnabled: true, quantize: { enabled: false, mode: "nearest" } },
   };
 
   setSettings(next: PatternArpEngineSettings): void {
@@ -65,28 +70,8 @@ export class PatternArpEngine {
   /** Returns the chord index for the current step and updates progression playhead (caller should store it). */
   chordIndexAtStep(stepIndex: number): number {
     const prog = this.settings.progression;
-    const n = prog.items.length;
-    if (!prog.enabled || n === 0) return 0;
-
-    const lengths = prog.items.map((it) => Math.max(1, Math.floor(it.lengthSteps)));
-    const loopEnabled = prog.loop.enabled;
-    const loopStart = Math.max(0, Math.min(n - 1, Math.floor(prog.loop.startIndex)));
-    const loopEnd = Math.max(loopStart, Math.min(n - 1, Math.floor(prog.loop.endIndex)));
-
-    const start = loopEnabled ? loopStart : 0;
-    const end = loopEnabled ? loopEnd : n - 1;
-    const seg = lengths.slice(start, end + 1);
-    const segTotal = seg.reduce((a, b) => a + b, 0);
-    if (segTotal <= 0) return start;
-
-    const pos = ((stepIndex % segTotal) + segTotal) % segTotal;
-    let acc = 0;
-    for (let i = 0; i < seg.length; i++) {
-      const len = seg[i];
-      if (pos < acc + len) return start + i;
-      acc += len;
-    }
-    return end;
+    if (!prog.enabled || prog.items.length === 0) return 0;
+    return timelineIndexAtStep(prog.items, prog.loop, stepIndex).index;
   }
 
   currentChordNotes(stepIndex: number): number[] {
@@ -143,24 +128,28 @@ function buildPipeline(settings: PatternArpEngineSettings): StepEventPipeline {
   };
 
   const patternSource: PatternSource = {
-    getHits: (ctx, chordLen) => {
+    getHits: (ctx, chordNotes) => {
       const ps = settings.pipeline.patternSourceId;
+      const chordLen = chordNotes.length;
       const stepIndex = ctx.patternStepIndex;
       if (ps === "patternTimeline") {
         // Note: playhead update handled by pipeline.generate via metadata.
         return patternTimelineHits(settings.patternTimeline, {
           stepIndex,
           chordLen,
+          chordNotes,
           rngSeed: ctx.step.rngSeed,
           fallback: ctx.pattern,
           pipelineMarkov: settings.pipeline.markov,
+          patternInstances: settings.patternInstances,
+          arpMode: settings.arp.mode,
         }).hits;
       }
       if (ps === "markov") {
         return markovHits({ stepIndex, chordLen, rngSeed: ctx.step.rngSeed, cfg: settings.pipeline.markov });
       }
-      if (ps === "currentPattern") {
-        return hitsFromPatternMode(ctx.pattern, { stepIndex, chordLen, rngSeed: ctx.step.rngSeed, markov: settings.pipeline.markov });
+      if (ps === "arp") {
+        return arpHits({ stepIndex, chordNotes, mode: settings.arp.mode, rngSeed: ctx.step.rngSeed });
       }
       // explicit mode
       return hitsFromSourceId(ps, ctx.pattern, { stepIndex, chordLen, rngSeed: ctx.step.rngSeed, markov: settings.pipeline.markov });
@@ -169,7 +158,8 @@ function buildPipeline(settings: PatternArpEngineSettings): StepEventPipeline {
 
   const noteMapper: NoteMapper = {
     mapHitsToNotes: (hits, chordNotes) => {
-      const chord = [...chordNotes].sort((a, b) => a - b);
+      // Preserve incoming chord order; pattern sources can sort/shape degrees as needed.
+      const chord = [...chordNotes];
       const len = chord.length;
       if (len === 0) return [];
       const notes: number[] = [];
@@ -189,14 +179,17 @@ function buildPipeline(settings: PatternArpEngineSettings): StepEventPipeline {
       if (chordNotes.length === 0) return { events: [], chordIndex };
 
       let patternBlockIndex: number | undefined = undefined;
-      let hits = patternSource.getHits(ctx, chordNotes.length);
+      let hits = patternSource.getHits(ctx, chordNotes);
       if (settings.pipeline.patternSourceId === "patternTimeline") {
         const r = patternTimelineHits(settings.patternTimeline, {
           stepIndex: ctx.patternStepIndex,
           chordLen: chordNotes.length,
+          chordNotes,
           rngSeed: ctx.step.rngSeed,
           fallback: ctx.pattern,
           pipelineMarkov: settings.pipeline.markov,
+          patternInstances: settings.patternInstances,
+          arpMode: settings.arp.mode,
         });
         hits = r.hits;
         patternBlockIndex = r.blockIndex;
@@ -207,7 +200,8 @@ function buildPipeline(settings: PatternArpEngineSettings): StepEventPipeline {
       const events = notesToNoteEvents({
         step: ctx.step,
         channel: settings.channel,
-        gate: settings.gate,
+        gate: settings.arp.gate,
+        swing: settings.arp.swing,
         notes: settings.pipeline.postFxIds.includes("quantize")
           ? applyQuantizeIfEnabled(settings.theory, notes)
           : notes,
@@ -295,33 +289,9 @@ function quantizeToScale(note: number, scale: number[], mode: QuantizeMode): num
   return best;
 }
 
-function chordIndexAtStep(
-  prog: ChordProgressionState,
-  stepIndex: number,
-): number {
-  // Mirror class logic to avoid circular capture of `this`.
-  const n = prog.items.length;
-  if (!prog.enabled || n === 0) return 0;
-
-  const lengths = prog.items.map((it) => Math.max(1, Math.floor(it.lengthSteps)));
-  const loopEnabled = prog.loop.enabled;
-  const loopStart = Math.max(0, Math.min(n - 1, Math.floor(prog.loop.startIndex)));
-  const loopEnd = Math.max(loopStart, Math.min(n - 1, Math.floor(prog.loop.endIndex)));
-
-  const start = loopEnabled ? loopStart : 0;
-  const end = loopEnabled ? loopEnd : n - 1;
-  const seg = lengths.slice(start, end + 1);
-  const segTotal = seg.reduce((a, b) => a + b, 0);
-  if (segTotal <= 0) return start;
-
-  const pos = ((stepIndex % segTotal) + segTotal) % segTotal;
-  let acc = 0;
-  for (let i = 0; i < seg.length; i++) {
-    const len = seg[i];
-    if (pos < acc + len) return start + i;
-    acc += len;
-  }
-  return end;
+function chordIndexAtStep(prog: ChordProgressionState, stepIndex: number): number {
+  if (!prog.enabled || prog.items.length === 0) return 0;
+  return timelineIndexAtStep(prog.items, prog.loop, stepIndex).index;
 }
 
 function sequenceHits(opts: { stepIndex: number; steps: ArpPatternStep[] }) {
@@ -367,6 +337,34 @@ function randomHits(opts: { rngSeed: number; chordLen: number; random: RandomPat
   return [...chosen].map((degree) => ({ degree, octave: 0 }));
 }
 
+function arpHits(opts: { stepIndex: number; chordNotes: number[]; mode: ArpSettings["mode"]; rngSeed: number }) {
+  const { stepIndex, chordNotes, mode, rngSeed } = opts;
+  const len = chordNotes.length;
+  if (len === 0) return [];
+  if (len === 1) return [{ degree: 0, octave: 0 }];
+
+  const idx = (() => {
+    if (mode === "random") {
+      const rand = mulberry32(rngSeed);
+      return Math.floor(rand() * len);
+    }
+    if (mode === "down") {
+      return (len - 1 - (stepIndex % len) + len) % len;
+    }
+    if (mode === "upDown") {
+      // bounce 0..n-1..0.. (period 2n-2)
+      const period = Math.max(1, 2 * len - 2);
+      const p = ((stepIndex % period) + period) % period;
+      const pos = p < len ? p : period - p;
+      return Math.max(0, Math.min(len - 1, pos));
+    }
+    // asPlayed / up
+    return ((stepIndex % len) + len) % len;
+  })();
+
+  return [{ degree: idx, octave: 0 }];
+}
+
 function hitsFromPatternMode(
   pattern: ArpPatternState,
   opts: { stepIndex: number; chordLen: number; rngSeed: number; markov: MarkovPatternSettings },
@@ -394,7 +392,7 @@ function hitsFromPatternMode(
 }
 
 function hitsFromSourceId(
-  id: Exclude<PatternSourceId, "patternTimeline" | "markov" | "currentPattern">,
+  id: Exclude<PatternSourceId, "patternTimeline" | "markov" | "arp">,
   pattern: ArpPatternState,
   opts: { stepIndex: number; chordLen: number; rngSeed: number; markov: MarkovPatternSettings },
 ) {
@@ -490,7 +488,16 @@ function pickIndex(row: number[] | null, rand: () => number): number {
 
 function patternTimelineHits(
   tl: PatternTimelineState,
-  opts: { stepIndex: number; chordLen: number; rngSeed: number; fallback: ArpPatternState; pipelineMarkov: MarkovPatternSettings },
+  opts: {
+    stepIndex: number;
+    chordLen: number;
+    chordNotes: number[];
+    rngSeed: number;
+    fallback: ArpPatternState;
+    pipelineMarkov: MarkovPatternSettings;
+    patternInstances: Record<string, PatternInstance>;
+    arpMode: ArpSettings["mode"];
+  },
 ): { hits: Array<{ degree: number; octave: number }>; blockIndex: number } {
   if (!tl.enabled || tl.items.length === 0) {
     return {
@@ -503,29 +510,29 @@ function patternTimelineHits(
       blockIndex: 0,
     };
   }
-  const { blockIndex, stepInBlock } = timelineIndexAtStep(tl, opts.stepIndex);
+  const { index: blockIndex, stepInBlock } = timelineIndexAtStep(tl.items, tl.loop, opts.stepIndex);
   const block = tl.items[blockIndex];
   if (!block) return { hits: [], blockIndex };
+  const instance = block.instanceId ? opts.patternInstances[block.instanceId] : undefined;
+  const useInstance = instance && instance.type === block.type ? instance : undefined;
+  const resolvedPattern = useInstance?.pattern ?? block.pattern ?? opts.fallback;
+  const resolvedMarkov = useInstance?.markov ?? block.markov ?? opts.pipelineMarkov;
+  const resolvedArpMode = useInstance?.arpMode ?? block.arpMode ?? opts.arpMode;
   if (block.type === "markov") {
     return {
-      hits: markovHits({ stepIndex: stepInBlock, chordLen: opts.chordLen, rngSeed: opts.rngSeed, cfg: block.markov ?? opts.pipelineMarkov }),
+      hits: markovHits({ stepIndex: stepInBlock, chordLen: opts.chordLen, rngSeed: opts.rngSeed, cfg: resolvedMarkov }),
       blockIndex,
     };
   }
-  if (block.type === "currentPattern") {
+  if (block.type === "arp") {
     return {
-      hits: hitsFromPatternMode(block.pattern, {
-        stepIndex: stepInBlock,
-        chordLen: opts.chordLen,
-        rngSeed: opts.rngSeed,
-        markov: opts.pipelineMarkov,
-      }),
+      hits: arpHits({ stepIndex: stepInBlock, chordNotes: opts.chordNotes, mode: resolvedArpMode, rngSeed: opts.rngSeed }),
       blockIndex,
     };
   }
   if (block.type === "patternTimeline") return { hits: [], blockIndex };
   return {
-    hits: hitsFromSourceId(block.type as any, block.pattern, {
+    hits: hitsFromSourceId(block.type as any, resolvedPattern, {
       stepIndex: stepInBlock,
       chordLen: opts.chordLen,
       rngSeed: opts.rngSeed,
@@ -535,23 +542,6 @@ function patternTimelineHits(
   };
 }
 
-function timelineIndexAtStep(tl: PatternTimelineState, stepIndex: number): { blockIndex: number; stepInBlock: number } {
-  const n = tl.items.length;
-  if (n === 0) return { blockIndex: 0, stepInBlock: stepIndex };
-  const start = tl.loop.enabled ? Math.max(0, Math.min(n - 1, tl.loop.startIndex)) : 0;
-  const end = tl.loop.enabled ? Math.max(start, Math.min(n - 1, tl.loop.endIndex)) : n - 1;
-  const seg = tl.items.slice(start, end + 1);
-  const lengths = seg.map((it) => Math.max(1, Math.floor(it.lengthSteps)));
-  const total = lengths.reduce((a, b) => a + b, 0);
-  const pos = ((stepIndex % total) + total) % total;
-  let acc = 0;
-  for (let i = 0; i < lengths.length; i++) {
-    const len = lengths[i];
-    if (pos < acc + len) return { blockIndex: start + i, stepInBlock: pos - acc };
-    acc += len;
-  }
-  return { blockIndex: end, stepInBlock: 0 };
-}
 
 function euclidHits(opts: {
   stepIndex: number;
@@ -595,12 +585,13 @@ function notesToNoteEvents(opts: {
   step: StepContext;
   channel: MidiChannel;
   gate: number;
+  swing: number;
   notes: number[];
 }): NoteEvent[] {
-  const { step, channel, gate, notes } = opts;
+  const { step, channel, gate, swing, notes } = opts;
   const g = clampRange(gate, 0, 1);
   const durTicks = Math.max(1, Math.round(g * step.stepTicks));
-  const noteOnTick = step.stepTick;
+  const noteOnTick = step.stepTick + swingOffsetTicks(step, swing);
   const noteOffTick = Math.min(noteOnTick + durTicks, step.stepTick + step.stepTicks);
   const velocity = 100;
 
@@ -615,6 +606,15 @@ function notesToNoteEvents(opts: {
 function clampRange(n: number, min: number, max: number): number {
   if (Number.isNaN(n)) return min;
   return Math.max(min, Math.min(max, n));
+}
+
+function swingOffsetTicks(step: StepContext, swing: number): number {
+  const amt = clampRange(swing, 0, 0.5);
+  if (amt <= 0) return 0;
+  // Simple 16th-grid swing: delay every other step.
+  const isOffStep = step.stepIndex % 2 === 1;
+  if (!isOffStep) return 0;
+  return Math.round(amt * step.stepTicks);
 }
 
 function mulberry32(seed: number) {

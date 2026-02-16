@@ -1,0 +1,109 @@
+/* ChordGridSection - Layout & Positioning */
+.chord-grid-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.chord-grid-section__info {
+  flex-shrink: 0;
+}
+
+.chord-grid-section__toolbar {
+  margin-top: 8px;
+}
+
+.chord-grid-section__grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.chord-grid-section__row {
+  display: grid;
+  grid-template-columns: 80px repeat(7, 1fr);
+  gap: 4px;
+  align-items: center;
+}
+
+.chord-grid-section__cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+}
+
+.chord-grid-section__cell--header {
+  font-weight: bold;
+  font-size: 14px;
+}
+
+.chord-grid-section__cell--row-label {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.7);
+  text-align: right;
+  padding-right: 8px;
+}
+
+.chord-grid-section__cell--empty {
+  /* Empty cell, no content */
+}
+
+.chord-grid-section__button {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  color: rgba(255, 255, 255, 0.9);
+  cursor: pointer;
+  font-size: 12px;
+  transition: all 0.2s;
+}
+
+.chord-grid-section__button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+.chord-grid-section__button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.chord-grid-section__button--active {
+  background: rgba(100, 108, 255, 0.4);
+  border-color: rgba(100, 108, 255, 0.9);
+  color: rgba(255, 255, 255, 1);
+}
+
+.chord-grid-section__action {
+  padding: 4px 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  color: rgba(255, 255, 255, 0.9);
+  cursor: pointer;
+}
+
+.chord-grid-section__action:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.chord-grid-section__action:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ChordGridSection - Appearance */
+.chord-grid-section__button {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}

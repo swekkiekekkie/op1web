@@ -1,79 +1,74 @@
 import "./App.css";
 import { Sidebar } from "./ui/Sidebar";
+import { OutputPanel } from "./ui/OutputPanel";
+import { TransportPanel } from "./ui/TransportPanel";
+import { PatternPanel } from "./ui/PatternPanel";
+import { ProgressionPanel } from "./ui/ProgressionPanel";
+import { PipelinePanel } from "./ui/PipelinePanel";
+import { PatternTimelinePanel } from "./ui/PatternTimelinePanel";
+import { PatternLibraryPanel } from "./ui/PatternLibraryPanel";
+import { PatternEditorPanel } from "./ui/PatternEditorPanel";
+import { InputRepresentationsPanel } from "./ui/InputRepresentationsPanel";
+import { usePanelVisibility } from "./ui/usePanelVisibility";
 import { SplitPane } from "./ui/SplitPane";
-import { AddableSplitRow } from "./ui/AddableSplitRow";
+import { useHotkeys } from "./ui/useHotkeys";
+import { KeyboardInputRouter } from "./ui/KeyboardInputRouter";
+import { useStore } from "./store/useStore";
+import { useCallback } from "react";
 
 function App() {
+  const visibility = usePanelVisibility();
+  const onSaveChord = useCallback(() => {
+    const { detectedChord, addChordToProgression } = useStore.getState();
+    if (!detectedChord?.notes?.length) return;
+    addChordToProgression(detectedChord);
+  }, []);
+  useHotkeys({ onSaveChord });
+
   return (
     <div className="app">
+      <KeyboardInputRouter />
       <header className="header">
-        <h1>UI Components Demo</h1>
-        <p className="hint">Sidebar, split pane, and addable bottom row.</p>
+        <h1>OP-1 Web</h1>
       </header>
 
       <main className="layout2">
         <section className="demo-shell">
           <Sidebar defaultOpen width={340}>
-            <div className="demo-panel">
-              <h2>Sidebar Content</h2>
-              <p className="hint">Put I/O, MIDI, audio, transport here.</p>
+            <div className="paneControls">
+              <OutputPanel />
+              <TransportPanel />
             </div>
           </Sidebar>
 
           <div className="demo-main">
             <SplitPane
-              direction="horizontal"
+              direction="vertical"
+              defaultRatio={0.6}
+              minSize={200}
               primary={
-                <div className="demo-panel">
-                  <h2>Left Pane</h2>
-                  <p className="hint">Drag the divider to resize.</p>
+                <div className="app-split-pane-primary">
+                  <div className="topRow topRow--flex">
+                    <div className="pane">
+                      {visibility.showPatternTimelinePanel && <PatternTimelinePanel />}
+                      {visibility.showProgressionPanel && <ProgressionPanel />}
+                    </div>
+
+                    <div className="pane">
+                      {visibility.showPatternPanel && <PatternPanel />}
+                      {visibility.showPatternLibraryPanel && <PatternLibraryPanel />}
+                      {visibility.showPatternEditorPanel && <PatternEditorPanel />}
+                      <PipelinePanel />
+                    </div>
+                  </div>
                 </div>
               }
               secondary={
-                <div className="demo-panel">
-                  <h2>Right Pane</h2>
-                  <p className="hint">Padding + scale adapt to size.</p>
+                <div className="app-split-pane-secondary">
+                  <InputRepresentationsPanel />
                 </div>
               }
             />
-
-            <div className="demo-vertical">
-              <SplitPane
-                direction="vertical"
-                primary={
-                  <div className="demo-panel">
-                    <h2>Top Pane</h2>
-                    <p className="hint">Vertical split demo.</p>
-                  </div>
-                }
-                secondary={
-                  <div className="demo-panel">
-                    <h2>Bottom Pane</h2>
-                    <p className="hint">Drag up/down.</p>
-                  </div>
-                }
-              />
-            </div>
-
-            <div className="demo-bottom">
-              <AddableSplitRow
-                defaultItems={[
-                  { id: "piano_1", type: "piano" },
-                ]}
-                maxItems={3}
-                choices={[
-                  { id: "piano", label: "Piano" },
-                  { id: "guitar", label: "Guitar" },
-                  { id: "hex", label: "Hex" },
-                ]}
-                renderItem={(item) => (
-                  <div className="demo-panel">
-                    <h2>{item.type}</h2>
-                    <p className="hint">Add from edges, drag to reorder.</p>
-                  </div>
-                )}
-              />
-            </div>
           </div>
         </section>
       </main>

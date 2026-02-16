@@ -1,0 +1,151 @@
+/* Timeline - Shared DAW-like strip */
+.timeline-strip {
+  position: relative;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 6px 2px 10px;
+}
+
+.timeline-strip__stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.timeline-ruler {
+  position: relative;
+  height: 18px;
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.timeline-ruler__track {
+  position: relative;
+  height: 100%;
+  min-width: 100%;
+  background-image: repeating-linear-gradient(
+      to right,
+      rgba(255, 255, 255, 0.18),
+      rgba(255, 255, 255, 0.18) 1px,
+      transparent 1px,
+      transparent var(--step-width)
+    ),
+    repeating-linear-gradient(
+      to right,
+      rgba(255, 255, 255, 0.35),
+      rgba(255, 255, 255, 0.35) 1px,
+      transparent 1px,
+      transparent var(--major-step)
+    );
+}
+
+.timeline-ruler__label {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: 11px;
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+.timeline-track {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  min-height: 64px;
+  width: max-content;
+}
+
+.timeline-track--dragging {
+  user-select: none;
+}
+
+.timeline-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: rgba(100, 108, 255, 0.9);
+  pointer-events: none;
+  z-index: 2;
+  box-shadow: 0 0 6px rgba(100, 108, 255, 0.6);
+}
+
+.timeline-playhead::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: -5px;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-bottom: 6px solid rgba(100, 108, 255, 0.9);
+}
+
+.timeline-playhead--full {
+  top: 0;
+  bottom: 0;
+}
+
+.timeline-block {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.03);
+  min-width: 48px;
+  height: 64px;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  cursor: grab;
+}
+
+.timeline-block.dragging {
+  opacity: 0.6;
+  cursor: grabbing;
+}
+
+.timeline-block.active {
+  border-color: rgba(100, 108, 255, 0.9);
+  background: rgba(100, 108, 255, 0.08);
+}
+
+.timeline-block.selected {
+  outline: 2px dashed rgba(255, 214, 85, 0.9);
+  outline-offset: -2px;
+  background: rgba(255, 214, 85, 0.08);
+}
+
+.timeline-block__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.timeline-block__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.timeline-block__instance {
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 11px;
+}
+
+.timeline-block__remove {
+  padding: 2px 6px;
+}

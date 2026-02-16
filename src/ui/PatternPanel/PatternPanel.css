@@ -1,0 +1,45 @@
+/* Pattern Panel - Layout & Positioning */
+.pattern-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pattern-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+}
+
+.pattern-canvas {
+  touch-action: none;
+}
+
+.pattern-panel__input-medium {
+  width: 70px;
+}
+
+.pattern-panel__input-narrow {
+  width: 60px;
+}
+
+/* Pattern Panel - Appearance */
+.pattern-step {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.pattern-canvas {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.pattern-grid-preview {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.02);
+}

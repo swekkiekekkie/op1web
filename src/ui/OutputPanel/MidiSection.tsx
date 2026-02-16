@@ -69,7 +69,7 @@ export function useMidiUiState(): MidiUiState {
 
 export function MidiAccessRow({ state }: { state: MidiUiState }) {
   return (
-    <div className="row" style={{ justifyContent: "flex-start" }}>
+    <div className="row row--justify-start">
       <button onClick={state.requestAccess}>Request MIDI Access</button>
       <span className="hint">{state.hasAccess ? "Access granted" : "No access"}</span>
     </div>
@@ -97,7 +97,7 @@ export function MidiInputSelectors({ state }: { state: MidiUiState }) {
         </label>
       </div>
 
-      <div className="row" style={{ marginBottom: 0 }}>
+      <div className="row row--no-margin">
         <label>
           Note input{" "}
           <select

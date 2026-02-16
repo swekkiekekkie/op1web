@@ -1,0 +1,91 @@
+/* Utility classes - Typography */
+.hint {
+  font-size: 14px;
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  margin-left: 8px;
+}
+
+/* Utility classes - Layout */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.row.wrap {
+  flex-wrap: wrap;
+}
+
+.row--no-margin {
+  margin-bottom: 0;
+}
+
+.row--justify-start {
+  justify-content: flex-start;
+}
+
+.chip {
+  padding: 6px 10px;
+  border-radius: 999px;
+}
+
+/* Utility classes - Appearance */
+.hint {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.hint--disabled {
+  opacity: 0.5;
+}
+
+/* Utility classes - Spacing */
+.spacing-top {
+  margin-top: 12px;
+}
+
+.spacing-top-small {
+  margin-top: 8px;
+}
+
+.spacing-left {
+  margin-left: 8px;
+}
+
+/* Utility classes - Input widths */
+.input-width-60 {
+  width: 60px;
+}
+
+.input-width-70 {
+  width: 70px;
+}
+
+.input-width-80 {
+  width: 80px;
+}
+
+.input-width-90 {
+  width: 90px;
+}
+
+.input-width-160 {
+  width: 160px;
+}
+
+.input-width-180 {
+  width: 180px;
+}
+
+/* Utility classes - Cursor */
+.cursor-pointer {
+  cursor: pointer;
+}
+
+/* Utility classes - Typography sizes */
+.text-size-18 {
+  font-size: 18px;
+}

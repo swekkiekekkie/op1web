@@ -1,0 +1,106 @@
+/* Layout utilities - Positioning */
+.layout2 {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.topRow {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+}
+
+.topRow--single-column {
+  grid-template-columns: 1fr;
+}
+
+.pane {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+  gap: 12px;
+}
+
+.demo-shell {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  margin: 0 12px 12px;
+}
+
+.demo-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 16px;
+}
+
+.paneControls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.app-split-pane-primary {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.app-split-pane-secondary {
+  height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+}
+
+.topRow--flex {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Layout utilities - Spacing */
+.demo-bottom {
+  min-height: 180px;
+  padding: 0 8px 8px;
+}
+
+.demo-vertical {
+  min-height: 220px;
+}
+
+/* Legacy demo styles - can be removed if not used */
+.demo-panel {
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.demo-panel h2 {
+  margin: 0 0 6px 0;
+  font-size: 16px;
+}
+
+/* Layout utilities - Appearance */
+.demo-panel {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+@media (max-width: 1100px) {
+  .topRow {
+    grid-template-columns: 1fr;
+  }
+}
